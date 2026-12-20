@@ -490,22 +490,21 @@ struct StatisticsView: View {
     }
 
     private var timeFrameRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.sm) {
-                ForEach(ExpenseViewModel.TimeFrame.allCases, id: \.self) { timeFrame in
-                    PillChip(
-                        title: timeFrame.rawValue,
-                        isSelected: selectedTimeFrame == timeFrame
-                    ) {
-                        HapticManager.shared.selectionChanged()
-                        withAnimation(Theme.Motion.snappy) {
-                            selectedTimeFrame = timeFrame
-                            applyPresetTimeFrame(timeFrame)
-                        }
+        // Wrap instead of a single horizontal scroller: on iPhone 18 Pro
+        // the last chip ("This Year") was clipped to "Th" at the card edge.
+        ChipFlowLayout(spacing: Theme.Spacing.sm, rowSpacing: Theme.Spacing.sm) {
+            ForEach(ExpenseViewModel.TimeFrame.allCases, id: \.self) { timeFrame in
+                PillChip(
+                    title: timeFrame.rawValue,
+                    isSelected: selectedTimeFrame == timeFrame
+                ) {
+                    HapticManager.shared.selectionChanged()
+                    withAnimation(Theme.Motion.snappy) {
+                        selectedTimeFrame = timeFrame
+                        applyPresetTimeFrame(timeFrame)
                     }
                 }
             }
-            .padding(.horizontal, Theme.Spacing.xs)
         }
     }
 
@@ -745,7 +744,7 @@ struct StatisticsView: View {
     }
 
     private var categoryFilterRow: some View {
-        HStack(spacing: Theme.Spacing.sm) {
+        HStack(alignment: .top, spacing: Theme.Spacing.sm) {
             categorySelector
 
             if selectedCategory != nil {
@@ -1988,17 +1987,16 @@ struct StatisticsView: View {
     
     // MARK: - Helper Views
     private var categorySelector: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.md) {
-                ForEach(viewModel.getAvailableDefaultCategories(), id: \.self) { category in
-                    categoryFilterButton(for: category)
-                }
-
-                ForEach(categoryViewModel.customCategories) { category in
-                    customCategoryFilterButton(for: category)
-                }
+        // Wrap so long labels such as "Transportation" stay fully visible
+        // instead of clipping at the card edge of a horizontal scroller.
+        ChipFlowLayout(spacing: Theme.Spacing.sm, rowSpacing: Theme.Spacing.sm) {
+            ForEach(viewModel.getAvailableDefaultCategories(), id: \.self) { category in
+                categoryFilterButton(for: category)
             }
-            .padding(.horizontal, Theme.Spacing.xs)
+
+            ForEach(categoryViewModel.customCategories) { category in
+                customCategoryFilterButton(for: category)
+            }
         }
     }
 
@@ -2021,6 +2019,8 @@ struct StatisticsView: View {
                     .font(.system(size: 14))
                 Text(category.rawValue)
                     .font(.subheadline)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.horizontal, Theme.Spacing.md)
             .padding(.vertical, Theme.Spacing.sm)
@@ -2053,6 +2053,8 @@ struct StatisticsView: View {
                     .font(.system(size: 14))
                 Text(category.name)
                     .font(.subheadline)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.horizontal, Theme.Spacing.md)
             .padding(.vertical, Theme.Spacing.sm)

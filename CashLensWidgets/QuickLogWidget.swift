@@ -132,7 +132,7 @@ struct QuickLogEntry: TimelineEntry {
 // MARK: - Widget
 
 struct QuickLogWidget: Widget {
-    static let kind: String = "QuickLog"
+    nonisolated static let kind: String = "QuickLog"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: QuickLogTimelineProvider()) { entry in

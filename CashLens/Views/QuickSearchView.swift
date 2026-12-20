@@ -49,7 +49,7 @@ struct QuickSearchView: View {
     /// ranked matches are grouped and rendered; the summary chip and net
     /// total still describe the full match set, and a footer tells the
     /// user how many are hidden. Matching and ranking are unchanged.
-    private static let maxRenderedResults = 200
+    nonisolated private static let maxRenderedResults = 200
     @State private var searchTask: Task<Void, Never>?
 
     /// Pre-lowered searchable fields for the whole dataset. Built
