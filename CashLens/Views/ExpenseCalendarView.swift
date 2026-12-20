@@ -694,9 +694,9 @@ struct ExpenseCalendarView: View {
     }
 
     /// Resolves a per-expense category key (default-or-custom) into the
-    /// concrete dot color. Static so the detached task can call it without
-    /// touching MainActor state.
-    private static func colorForKey(_ key: String, customColors: [UUID: String]) -> Color {
+    /// concrete dot color. `nonisolated` so the detached recompute task
+    /// can call it without hopping back to the main actor.
+    nonisolated private static func colorForKey(_ key: String, customColors: [UUID: String]) -> Color {
         if key.hasPrefix("custom:") {
             let suffix = String(key.dropFirst("custom:".count))
             if let id = UUID(uuidString: suffix), let name = customColors[id] {
