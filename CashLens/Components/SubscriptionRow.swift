@@ -171,7 +171,7 @@ struct SubscriptionRow: View {
                 .foregroundColor(.primary)
                 .lineLimit(1)
 
-            Text("· \(subscription.frequency.rawValue)")
+            Text("· \(subscription.frequency.displayName)")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(.secondary)
                 .lineLimit(1)

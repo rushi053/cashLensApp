@@ -238,9 +238,9 @@ struct AddSubscriptionView: View {
                     frequency = freq
                 } label: {
                     if frequency == freq {
-                        Label(freq.rawValue, systemImage: "checkmark")
+                        Label(freq.displayName, systemImage: "checkmark")
                     } else {
-                        Label(freq.rawValue, systemImage: freq.icon)
+                        Label(freq.displayName, systemImage: freq.icon)
                     }
                 }
             }
@@ -249,7 +249,7 @@ struct AddSubscriptionView: View {
                 Image(systemName: frequency.icon)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.appPrimary)
-                Text(frequency.rawValue)
+                Text(frequency.displayName)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.primary)
                 Image(systemName: "chevron.down")
@@ -261,7 +261,7 @@ struct AddSubscriptionView: View {
             .background(Capsule().fill(Color.primary.opacity(0.05)))
             .overlay(Capsule().stroke(Color.primary.opacity(0.10), lineWidth: 0.5))
         }
-        .accessibilityLabel("Billing frequency: \(frequency.rawValue). Tap to change.")
+        .accessibilityLabel("Billing frequency: \(frequency.displayName). Tap to change.")
     }
 
     private var heroAmountEyebrow: some View {

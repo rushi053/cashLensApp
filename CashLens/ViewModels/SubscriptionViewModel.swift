@@ -234,13 +234,7 @@ class SubscriptionViewModel: NSObject, ObservableObject {
     // MARK: - Statistics
     
     func monthlyEquivalentAmount(for subscription: Subscription) -> Double {
-        switch subscription.frequency {
-        case .daily: return subscription.amount * 30 // Approximate
-        case .weekly: return subscription.amount * 4.33 // Approximate
-        case .monthly: return subscription.amount
-        case .quarterly: return subscription.amount / 3
-        case .yearly: return subscription.amount / 12
-        }
+        subscription.frequency.monthlyEquivalent(of: subscription.amount)
     }
     
     var totalMonthlyAmount: Double {

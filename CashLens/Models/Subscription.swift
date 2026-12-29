@@ -18,14 +18,26 @@ struct Subscription: Identifiable, Codable, Equatable {
     enum Frequency: String, CaseIterable, Codable {
         case daily = "Daily"
         case weekly = "Weekly"
+        case biweekly = "Biweekly"
         case monthly = "Monthly"
         case quarterly = "Quarterly"
         case yearly = "Yearly"
+
+        /// User-facing label. Stored raw values stay stable (`Biweekly`);
+        /// the picker and lists say "Every 2 weeks" so it is not read as
+        /// twice a month.
+        var displayName: String {
+            switch self {
+            case .biweekly: return "Every 2 weeks"
+            default: return rawValue
+            }
+        }
         
         var icon: String {
             switch self {
             case .daily: return "sun.max.fill"
             case .weekly: return "calendar.badge.clock"
+            case .biweekly: return "repeat"
             case .monthly: return "calendar"
             case .quarterly: return "calendar.circle"
             case .yearly: return "calendar.badge.plus"
@@ -36,6 +48,7 @@ struct Subscription: Identifiable, Codable, Equatable {
             switch self {
             case .daily: return "Every day"
             case .weekly: return "Every week"
+            case .biweekly: return "Every 2 weeks"
             case .monthly: return "Every month"
             case .quarterly: return "Every 3 months"
             case .yearly: return "Every year"
@@ -46,9 +59,23 @@ struct Subscription: Identifiable, Codable, Equatable {
             switch self {
             case .daily: return 1
             case .weekly: return 7
+            case .biweekly: return 14
             case .monthly: return 30 // Approximate, will use Calendar for exact calculation
             case .quarterly: return 90 // Approximate, will use Calendar for exact calculation
             case .yearly: return 365 // Approximate, will use Calendar for exact calculation
+            }
+        }
+
+        /// Monthly cost used by the subscriptions hero and breakdown.
+        /// Biweekly is half of weekly (`amount * 4.33 / 2`).
+        func monthlyEquivalent(of amount: Double) -> Double {
+            switch self {
+            case .daily: return amount * 30
+            case .weekly: return amount * 4.33
+            case .biweekly: return amount * 4.33 / 2
+            case .monthly: return amount
+            case .quarterly: return amount / 3
+            case .yearly: return amount / 12
             }
         }
     }
@@ -85,6 +112,8 @@ struct Subscription: Identifiable, Codable, Equatable {
             return calendar.date(byAdding: .day, value: 1, to: date) ?? date
         case .weekly:
             return calendar.date(byAdding: .weekOfYear, value: 1, to: date) ?? date
+        case .biweekly:
+            return calendar.date(byAdding: .weekOfYear, value: 2, to: date) ?? date
         case .monthly:
             return calendar.date(byAdding: .month, value: 1, to: date) ?? date
         case .quarterly:
@@ -109,6 +138,7 @@ struct Subscription: Identifiable, Codable, Equatable {
             switch frequency {
             case .daily:     return (.day, 1)
             case .weekly:    return (.weekOfYear, 1)
+            case .biweekly:  return (.weekOfYear, 2)
             case .monthly:   return (.month, 1)
             case .quarterly: return (.month, 3)
             case .yearly:    return (.year, 1)
