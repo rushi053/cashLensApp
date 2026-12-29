@@ -127,6 +127,10 @@ struct MoneyFormatTests {
 struct BiweeklySubscriptionTests {
 
     private let calendar = Calendar.current
+    /// One in-memory store for the suite. Extra `PersistenceController`
+    /// instances reload the same model and make `SubscriptionEntity.entity()`
+    /// ambiguous under the hosted test runner.
+    private static let persistence = PersistenceController(inMemory: true)
 
     private func day(_ y: Int, _ m: Int, _ d: Int, hour: Int = 10, calendar: Calendar = .current) -> Date {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
@@ -226,8 +230,7 @@ struct BiweeklySubscriptionTests {
     }
 
     @Test @MainActor func viewModelMonthlyTotalIncludesBiweekly() {
-        let persistence = PersistenceController(inMemory: true)
-        let viewModel = SubscriptionViewModel(context: persistence.container.viewContext)
+        let viewModel = SubscriptionViewModel(context: Self.persistence.container.viewContext)
         var weekly = Subscription(name: "Weekly", amount: 10, currency: .usd,
                                   startDate: Date(), frequency: .weekly, category: .other)
         var biweeklySub = biweekly(start: Date(), amount: 10)
@@ -258,8 +261,7 @@ struct BiweeklySubscriptionTests {
     }
 
     @Test func coreDataRoundTripKeepsBiweeklyAndExistingFrequencies() throws {
-        let persistence = PersistenceController(inMemory: true)
-        let context = persistence.container.viewContext
+        let context = Self.persistence.container.viewContext
 
         let originalFrequencies: [Subscription.Frequency] = [
             .daily, .weekly, .monthly, .quarterly, .yearly
@@ -301,8 +303,7 @@ struct BiweeklySubscriptionTests {
     }
 
     @Test func unknownStoredFrequencyStillFallsBackToMonthly() {
-        let persistence = PersistenceController(inMemory: true)
-        let context = persistence.container.viewContext
+        let context = Self.persistence.container.viewContext
         let entity = SubscriptionEntity(context: context)
         entity.id = UUID()
         entity.name = "Legacy"
@@ -360,8 +361,18 @@ struct BiweeklySubscriptionTests {
         let now = day(2026, 10, 19, hour: 12)
         var sub = biweekly(start: day(2026, 10, 6), amount: 30)
         sub.nextDueDate = day(2026, 10, 20)
+        // ForecastEngine suppresses the overlay when history is insufficient.
+        let history: [Expense] = (1...20).map { offset in
+            Expense(
+                title: "Coffee",
+                amount: 4,
+                currency: .usd,
+                date: calendar.date(byAdding: .day, value: -offset, to: now) ?? now,
+                category: .food
+            )
+        }
         let forecast = ForecastEngine.compute(
-            history: [],
+            history: history,
             upcomingSubscriptions: [sub],
             horizonDays: 30,
             now: now
