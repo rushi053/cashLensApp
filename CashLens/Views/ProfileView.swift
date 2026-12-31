@@ -122,6 +122,7 @@ struct ProfileView: View {
     /// unchanged iPhone column. `verticalSizeClass` feeds the DEBUG-only
     /// size-class readout in the Developer group.
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) var verticalSizeClass
     /// Measured content width for the one-vs-two-column decision on
     /// regular width. Never read on compact width.
@@ -418,35 +419,26 @@ struct ProfileView: View {
     }
 
     private var proActiveCard: some View {
-        HStack(spacing: Theme.Spacing.md + 2) {
-            ZStack {
-                Circle()
-                    .fill(Color.appPrimary.opacity(0.14))
-                    .frame(width: 44, height: 44)
-                Image(systemName: "crown.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.appPrimary)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // The Active badge left the title a narrow column, so
+                // "CashLens Pro" and "Active" hyphenated mid-word.
+                // Give the title the full width and put the badge below.
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                    HStack(alignment: .top, spacing: Theme.Spacing.md + 2) {
+                        proCrown
+                        proActiveCopy
+                    }
+                    proActiveBadge
+                }
+            } else {
+                HStack(spacing: Theme.Spacing.md + 2) {
+                    proCrown
+                    proActiveCopy
+                    Spacer()
+                    proActiveBadge
+                }
             }
-
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text("CashLens Pro")
-                    .font(Theme.Typography.rowTitle)
-                    .foregroundColor(.primary)
-                Text("All features unlocked")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
-            Text("Active")
-                .font(.caption)
-                .fontWeight(.bold)
-                .foregroundColor(.appPrimary)
-                .padding(.horizontal, Theme.Spacing.md)
-                .padding(.vertical, Theme.Spacing.xs + 2)
-                .background(Color.appPrimary.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .padding()
         .cardSurface(radius: Theme.Radius.hero)
@@ -454,6 +446,44 @@ struct ProfileView: View {
             RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
                 .stroke(Color.appPrimary.opacity(0.30), lineWidth: 1)
         )
+    }
+
+    private var proCrown: some View {
+        ZStack {
+            Circle()
+                .fill(Color.appPrimary.opacity(0.14))
+                .frame(width: 44, height: 44)
+            Image(systemName: "crown.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(.appPrimary)
+        }
+    }
+
+    private var proActiveCopy: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            WordSafeText("CashLens Pro")
+                .font(Theme.Typography.rowTitle)
+                .foregroundColor(.primary)
+                .minimumScaleFactor(0.6)
+            WordSafeText("All features unlocked")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var proActiveBadge: some View {
+        WordSafeText("Active")
+            .font(.caption)
+            .fontWeight(.bold)
+            .foregroundColor(.appPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, Theme.Spacing.md)
+            .padding(.vertical, Theme.Spacing.xs + 2)
+            .background(Color.appPrimary.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var proUpgradeCard: some View {

@@ -442,6 +442,46 @@ final class CashLensUITests: XCTestCase {
         )
     }
 
+    /// The Pro card squeezed "CashLens Pro" and "Active" into a narrow
+    /// column at the largest text size, so both hyphenated mid-word.
+    @MainActor
+    func testProCardStaysWholeAtLargeText() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
+        ]
+        app.launch()
+
+        let you = app.tabBars.buttons["You"]
+        XCTAssertTrue(you.waitForExistence(timeout: 12), "Tab shell did not appear")
+        you.tap()
+
+        let proTitle = app.staticTexts["CashLens Pro"].firstMatch
+        let upgrade = app.staticTexts["Upgrade to Pro"].firstMatch
+        if proTitle.waitForExistence(timeout: 4) {
+            let titleLine = UIFont.preferredFont(forTextStyle: .subheadline).lineHeight
+            XCTAssertLessThan(
+                proTitle.frame.height,
+                titleLine * 2.4,
+                "CashLens Pro title broke mid-word"
+            )
+            let active = app.staticTexts["Active"].firstMatch
+            XCTAssertTrue(active.waitForExistence(timeout: 2), "Active badge missing")
+            let badgeLine = UIFont.preferredFont(forTextStyle: .caption1).lineHeight
+            XCTAssertLessThan(
+                active.frame.height,
+                badgeLine * 1.6,
+                "Active badge broke across lines"
+            )
+        } else {
+            XCTAssertTrue(upgrade.waitForExistence(timeout: 2), "Pro card missing")
+        }
+    }
+
     @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {
