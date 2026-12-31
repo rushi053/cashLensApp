@@ -111,8 +111,14 @@ struct SheetHeader<Trailing: View>: View {
                 Text(subtitle)
                     .font(.caption)
                     .foregroundColor(.secondary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.center)
+                    // A wide trailing pill (Continue on the currency
+                    // sheet) leaves too little room for a long caption
+                    // on a narrow phone. Two lines keep the full
+                    // sentence instead of cutting it off.
+                    .lineLimit(2)
                     .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
