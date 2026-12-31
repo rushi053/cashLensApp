@@ -1040,7 +1040,7 @@ struct TodayView: View {
             // surface had become the most muted thing on it.
             if let projection = v.projectionLine(formattedAmount: viewModel.formattedAmount) {
                 let chipTint: Color = v.status == .neutral ? .appPrimary : v.status.tint
-                HStack(spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "arrow.right.circle.fill")
                         .font(.system(size: 12, weight: .semibold))
                     Text(projection)
@@ -1051,7 +1051,11 @@ struct TodayView: View {
                 .padding(.horizontal, Theme.Spacing.md)
                 .padding(.vertical, 7)
                 .background(
-                    Capsule().fill(chipTint.opacity(0.10))
+                    // A capsule around wrapped accessibility text
+                    // balloons into a circle and splits the pace line.
+                    // A rounded rectangle keeps the sentence readable.
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(chipTint.opacity(0.10))
                 )
                 .padding(.top, Theme.Spacing.lg)
             }
@@ -1329,7 +1333,7 @@ struct TodayView: View {
             // which already sums per-budget pace into a single
             // forward-looking line.
             if let projection = v.projectionLine(formattedAmount: viewModel.formattedAmount) {
-                HStack(spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "arrow.right.circle.fill")
                         .font(.system(size: 12, weight: .semibold))
                     Text(projection)
@@ -1339,7 +1343,10 @@ struct TodayView: View {
                 .foregroundColor(worst.tint)
                 .padding(.horizontal, Theme.Spacing.md)
                 .padding(.vertical, 7)
-                .background(Capsule().fill(worst.tint.opacity(0.10)))
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(worst.tint.opacity(0.10))
+                )
                 .padding(.top, Theme.Spacing.lg)
             }
 
