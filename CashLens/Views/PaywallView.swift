@@ -445,39 +445,49 @@ struct PaywallView: View {
     }
 
     private func featureRow(icon: String, title: String, subtitle: String) -> some View {
-        HStack(spacing: Theme.Spacing.md + 2) {
-            ZStack {
-                Circle()
-                    .fill(Color.appPrimary.opacity(0.12))
-                    .frame(width: featureMedallion, height: featureMedallion)
-                Image(systemName: icon)
-                    .font(.system(size: featureGlyph, weight: .semibold))
-                    .foregroundColor(.appPrimary)
+        let iconView = ZStack {
+            Circle()
+                .fill(Color.appPrimary.opacity(0.12))
+                .frame(width: featureMedallion, height: featureMedallion)
+            Image(systemName: icon)
+                .font(.system(size: featureGlyph, weight: .semibold))
+                .foregroundColor(.appPrimary)
+        }
+        let copy = VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(Theme.Typography.rowTitle)
+                .foregroundColor(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(subtitle)
+                .font(Theme.Typography.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let check = Image(systemName: "checkmark")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundColor(.appPrimary.opacity(0.7))
+
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // The icon and checkmark left too little width, so
+                // words such as "overspending" hyphenated mid-word.
+                // Stack the row and give the sentence the full width.
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                    HStack {
+                        iconView
+                        Spacer(minLength: 8)
+                        check
+                    }
+                    copy
+                }
+            } else {
+                HStack(spacing: Theme.Spacing.md + 2) {
+                    iconView
+                    copy
+                    Spacer(minLength: 8)
+                    check
+                }
             }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Theme.Typography.rowTitle)
-                    .foregroundColor(.primary)
-                    // fixedSize let long words hyphenate mid-word at
-                    // accessibility sizes ("over-spending" broke as
-                    // "over- / spend / ing"). Scale the line instead.
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : nil)
-                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
-                    .fixedSize(horizontal: false, vertical: !dynamicTypeSize.isAccessibilitySize)
-                Text(subtitle)
-                    .font(Theme.Typography.caption)
-                    .foregroundColor(.secondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 5 : nil)
-                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
-                    .fixedSize(horizontal: false, vertical: !dynamicTypeSize.isAccessibilitySize)
-            }
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "checkmark")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.appPrimary.opacity(0.7))
         }
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.vertical, Theme.Spacing.md)
