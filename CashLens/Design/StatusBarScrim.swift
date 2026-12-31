@@ -1,4 +1,28 @@
 import SwiftUI
+import UIKit
+
+/// Height of the opaque status-bar cover.
+///
+/// The overlay reader often reports a zero top inset, because the
+/// overlay is already laid out inside the safe area. A 20pt floor
+/// then covered a short status bar and left Dynamic Island phones
+/// with amounts and titles sitting under the clock. The window inset
+/// is the real status-bar height, so the band uses whichever value
+/// is larger.
+enum StatusBarScrimLayout {
+    static func opaqueHeight(readerTop: CGFloat, windowTop: CGFloat) -> CGFloat {
+        let top = max(readerTop, windowTop)
+        guard top > 0 else { return 0 }
+        return top + 6
+    }
+
+    static var windowTopInset: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap(\.windows)
+        let window = windows.first(where: \.isKeyWindow) ?? windows.first
+        return window?.safeAreaInsets.top ?? 0
+    }
+}
 
 /// Soft fade under the status bar for scroll views that have no
 /// navigation bar of their own (the Today / Insights / You tab roots
@@ -22,29 +46,25 @@ private struct StatusBarScrim: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if enabled {
-                // The overlay is laid out inside the safe area, so a
-                // short fixed height never reached the clock. Read the
-                // real top inset from a reader that ignores the safe
-                // area, then paint an opaque band through the status
-                // bar and a short fade below it.
                 GeometryReader { proxy in
-                    let top = max(proxy.safeAreaInsets.top, 20)
-                    // Stay opaque a few points past the status bar so
-                    // amounts and titles cannot sit under the clock,
-                    // then fade out over the content below.
-                    let solid = top + 6
-                    let fade: CGFloat = 22
-                    LinearGradient(
-                        stops: [
-                            .init(color: background, location: 0),
-                            .init(color: background, location: solid / (solid + fade)),
-                            .init(color: background.opacity(0), location: 1)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
+                    let solid = StatusBarScrimLayout.opaqueHeight(
+                        readerTop: proxy.safeAreaInsets.top,
+                        windowTop: StatusBarScrimLayout.windowTopInset
                     )
-                    .frame(height: solid + fade)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    if solid > 0 {
+                        let fade: CGFloat = 22
+                        LinearGradient(
+                            stops: [
+                                .init(color: background, location: 0),
+                                .init(color: background, location: solid / (solid + fade)),
+                                .init(color: background.opacity(0), location: 1)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: solid + fade)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    }
                 }
                 .ignoresSafeArea(edges: .top)
                 .allowsHitTesting(false)
