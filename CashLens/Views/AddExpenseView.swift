@@ -9,6 +9,11 @@ struct AddExpenseView: View {
     /// category names stay above the save button.
     @State private var sheetHeight: CGFloat = 0
     private var isShortSheet: Bool { sheetHeight > 0 && sheetHeight < 740 }
+    /// Short phones at accessibility sizes still hid the date chips
+    /// under the save button after the first tightening pass.
+    private var tightAccessibilitySheet: Bool {
+        isShortSheet && dynamicTypeSize.isAccessibilitySize
+    }
     private var categoryIconSide: CGFloat {
         if isShortSheet && dynamicTypeSize.isAccessibilitySize { return 44 }
         if isShortSheet { return 48 }
@@ -829,7 +834,7 @@ struct AddExpenseView: View {
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
                 .opacity(0.001)
-                .frame(maxWidth: .infinity, minHeight: isShortSheet ? 48 : 80)
+                .frame(maxWidth: .infinity, minHeight: tightAccessibilitySheet ? 44 : (isShortSheet ? 48 : 80))
                 .allowsHitTesting(false)
 
             // Visible display — symbol + digit + ghost-symbol mirror.
@@ -1023,7 +1028,7 @@ struct AddExpenseView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             HStack {
                 Text("Category")
-                    .font(.caption.weight(.semibold))
+                    .font(tightAccessibilitySheet ? .system(size: 12, weight: .semibold) : .caption.weight(.semibold))
                     .foregroundColor(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.6)
@@ -1364,7 +1369,7 @@ struct AddExpenseView: View {
     // redundant, so the inline 4-pill row was removed.
 
     private var secondaryFieldsList: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xxxl) {
+        VStack(alignment: .leading, spacing: isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xxxl) {
             inlineDateField
             moreOptionsSection
         }
@@ -1384,7 +1389,7 @@ struct AddExpenseView: View {
     private var inlineDateField: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Text("Date")
-                .font(.caption.weight(.semibold))
+                .font(tightAccessibilitySheet ? .system(size: 12, weight: .semibold) : .caption.weight(.semibold))
                 .foregroundColor(.secondary)
                 .textCase(.uppercase)
                 .tracking(0.6)
@@ -1465,6 +1470,8 @@ struct AddExpenseView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Text(isCustom ? pickChipDateString(date) : "Pick a date")
                     .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .bold))
             }
