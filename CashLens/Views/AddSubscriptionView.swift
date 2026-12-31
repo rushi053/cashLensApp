@@ -23,6 +23,10 @@ struct AddSubscriptionView: View {
     @EnvironmentObject var expenseViewModel: ExpenseViewModel
     @EnvironmentObject var categoryViewModel: CategoryViewModel
     @ObservedObject var subscriptionViewModel: SubscriptionViewModel
+    /// Sheet height, used to tighten the form on short phones so the
+    /// category names stay above the save button.
+    @State private var sheetHeight: CGFloat = 0
+    private var isShortSheet: Bool { sheetHeight > 0 && sheetHeight < 740 }
 
     // MARK: - State
 
@@ -138,6 +142,9 @@ struct AddSubscriptionView: View {
         .sheet(isPresented: $showingDatePicker) {
             startDatePickerSheet
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { sheetHeight = $0 }
     }
 
     // MARK: - Header (shared SheetHeader convention)
@@ -180,7 +187,7 @@ struct AddSubscriptionView: View {
 
     private var formScrollContent: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: Theme.Spacing.xxxl) {
+            VStack(spacing: isShortSheet ? Theme.Spacing.lg : Theme.Spacing.xxxl) {
                 heroAmountTile
                 compactNameField
                 smartCategoryRow
@@ -217,8 +224,8 @@ struct AddSubscriptionView: View {
                 .padding(.horizontal, Theme.Spacing.xl)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, Theme.Spacing.xl)
-        .padding(.bottom, Theme.Spacing.xxl)
+        .padding(.top, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xl)
+        .padding(.bottom, isShortSheet ? Theme.Spacing.md : Theme.Spacing.xxl)
         .contentShape(Rectangle())
         .onTapGesture {
             HapticManager.shared.lightTap()
