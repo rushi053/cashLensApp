@@ -27,6 +27,7 @@ import SwiftUI
 /// groups and refund-aware net total, so `body` never walks the dataset.
 struct QuickSearchView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject var viewModel: ExpenseViewModel
     @EnvironmentObject var categoryViewModel: CategoryViewModel
 
@@ -692,7 +693,7 @@ struct QuickSearchView: View {
     /// is non-nil the matched substring in the title is rendered in
     /// `appPrimary` so the user sees *why* a result matched.
     private func compactExpenseRow(expense: Expense, query: String?) -> some View {
-        HStack(spacing: Theme.Spacing.md) {
+        HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: Theme.Spacing.md) {
             ZStack {
                 Circle()
                     .fill(categoryColor(for: expense).opacity(0.18))
@@ -713,20 +714,33 @@ struct QuickSearchView: View {
                     searchMetadata(expense, includeTag: true)
                     searchMetadata(expense, includeTag: false)
                 }
+
+                // At accessibility sizes the amount no longer fits
+                // beside a large title, and the last digits were cut
+                // off the right edge. Put it under the title instead.
+                if dynamicTypeSize.isAccessibilitySize {
+                    searchAmount(expense)
+                }
             }
 
             Spacer(minLength: Theme.Spacing.sm)
 
-            Text(viewModel.formattedAmount(expense.amount))
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundColor(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            if !dynamicTypeSize.isAccessibilitySize {
+                searchAmount(expense)
+            }
         }
         .padding(.vertical, Theme.Spacing.md)
         .padding(.horizontal, Theme.Spacing.md + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private func searchAmount(_ expense: Expense) -> some View {
+        Text(viewModel.formattedAmount(expense.amount))
+            .font(.system(size: 15, weight: .bold, design: .rounded))
+            .foregroundColor(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
     }
 
     private func searchMetadata(_ expense: Expense, includeTag: Bool) -> some View {
