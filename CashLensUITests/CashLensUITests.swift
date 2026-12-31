@@ -198,6 +198,43 @@ final class CashLensUITests: XCTestCase {
         XCTAssertEqual(titleField.value as? String, "One tap title", "Title field did not accept typing after the first tap")
     }
 
+    /// The paywall close button must stay on screen after the feature
+    /// list is scrolled. It used to live inside the scroll content, so
+    /// one swipe carried it off the top of a short phone.
+    @MainActor
+    func testPaywallCloseStaysReachableAfterScrolling() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES"
+        ]
+        app.launch()
+
+        let you = app.tabBars.buttons["You"]
+        XCTAssertTrue(you.waitForExistence(timeout: 12), "Tab shell did not appear")
+        you.tap()
+
+        let upgrade = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Upgrade to Pro"))
+            .firstMatch
+        XCTAssertTrue(upgrade.waitForExistence(timeout: 6), "Upgrade to Pro entry missing")
+        upgrade.tap()
+
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 8), "Paywall close button missing")
+        XCTAssertTrue(close.isHittable, "Paywall close button was not hittable before scrolling")
+
+        app.swipeUp()
+        app.swipeUp()
+
+        XCTAssertTrue(close.waitForExistence(timeout: 2), "Paywall close button disappeared after scrolling")
+        XCTAssertTrue(close.isHittable, "Paywall close button scrolled off screen")
+        close.tap()
+        XCTAssertTrue(you.waitForExistence(timeout: 4), "Closing the paywall did not return to You")
+    }
+
     @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {
