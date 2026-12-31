@@ -1989,7 +1989,9 @@ struct AllExpensesView: View {
                     // Bottom clearance for the FAB (or the bulk action
                     // bar, which is the same height class). The old 40
                     // left the last row's amount under the FAB.
-                    Color.clear.frame(height: Theme.Spacing.scrollBottomClearance)
+                    // Accessibility text makes the tab bar taller, so
+                    // the last expense date still sat under it.
+                    Color.clear.frame(height: dynamicTypeSize.isAccessibilitySize ? 180 : Theme.Spacing.scrollBottomClearance)
                 }
             }
             // `scrollToTop` is the one-shot signal every filter/sort

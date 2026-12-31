@@ -27,8 +27,15 @@ struct PrimaryGradientButton: View {
                     Image(systemName: icon)
                         .font(.headline)
                 }
-                Text(title)
+                // At accessibility sizes a hug button is squeezed, and
+                // "Subscription" hyphenated into "Sub-scrip-tion".
+                // Keep each word whole and scale it if it still cannot fit.
+                WordSafeText(title)
                     .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+                    .minimumScaleFactor(0.45)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundColor(.white)
             .frame(maxWidth: width == .expanded ? .infinity : nil)

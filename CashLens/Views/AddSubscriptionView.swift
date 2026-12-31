@@ -203,7 +203,7 @@ struct AddSubscriptionView: View {
 
     private var formScrollContent: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xxxl) {
+            VStack(spacing: isShortSheet ? Theme.Spacing.xs : Theme.Spacing.xxxl) {
                 heroAmountTile
                 compactNameField
                 smartCategoryRow
@@ -244,8 +244,8 @@ struct AddSubscriptionView: View {
                 .padding(.horizontal, Theme.Spacing.xl)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xl)
-        .padding(.bottom, isShortSheet ? Theme.Spacing.md : Theme.Spacing.xxl)
+        .padding(.top, isShortSheet ? Theme.Spacing.xs : Theme.Spacing.xl)
+        .padding(.bottom, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xxl)
         .contentShape(Rectangle())
         .onTapGesture {
             HapticManager.shared.lightTap()
@@ -382,10 +382,13 @@ struct AddSubscriptionView: View {
         dynamicTypeSize.isAccessibilitySize ? 120 : 70
     }
 
-    /// Short accessibility sheets cannot fit the full category circle
-    /// above the save button, which sliced the icons and hid the names.
+    /// Short sheets cannot fit the full category circle above the save
+    /// button. Accessibility sizes shrink it further so the names stay
+    /// visible and the reminder row is not sliced by the button.
     private var categoryIconSide: CGFloat {
-        isShortSheet && dynamicTypeSize.isAccessibilitySize ? 44 : 56
+        if isShortSheet && dynamicTypeSize.isAccessibilitySize { return 44 }
+        if isShortSheet { return 48 }
+        return 56
     }
 
     private var smartCategoryRow: some View {

@@ -5,6 +5,22 @@ struct AddExpenseView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Sheet height, used to tighten the form on short phones so the
+    /// category names stay above the save button.
+    @State private var sheetHeight: CGFloat = 0
+    private var isShortSheet: Bool { sheetHeight > 0 && sheetHeight < 740 }
+    private var categoryIconSide: CGFloat {
+        if isShortSheet && dynamicTypeSize.isAccessibilitySize { return 44 }
+        if isShortSheet { return 48 }
+        return 56
+    }
+    private var heroAmountSize: CGFloat {
+        if isShortSheet { return dynamicTypeSize.isAccessibilitySize ? 40 : 46 }
+        return 72
+    }
+    private var heroSymbolSize: CGFloat {
+        isShortSheet ? 32 : 44
+    }
     /// Held as a plain reference so `@Published` bursts on `expenses` /
     /// totals do not rebuild this form. Body only reads `currencySymbol`
     /// and `tagStats` (passed as values); CRUD still goes through here.
@@ -385,6 +401,9 @@ struct AddExpenseView: View {
         // App-wide sheet convention: visible grab handle on every
         // custom-chrome sheet, with the header giving it clear air.
         .presentationDragIndicator(.visible)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { sheetHeight = $0 }
         .confirmationDialog("Possible duplicate", isPresented: $showingDuplicateConfirmation, titleVisibility: .visible) {
             Button("Save anyway", role: .destructive) {
                 HapticManager.shared.warning()
@@ -652,7 +671,7 @@ struct AddExpenseView: View {
     // clear the choice. Default state reads "Add payment".
 
     private var heroAmountTile: some View {
-        VStack(spacing: Theme.Spacing.lg) {
+        VStack(spacing: isShortSheet ? Theme.Spacing.sm : Theme.Spacing.lg) {
             paymentSelectorPill
             heroAmountEyebrow
             heroAmountValueRow
@@ -669,8 +688,8 @@ struct AddExpenseView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, Theme.Spacing.xl)
-        .padding(.bottom, Theme.Spacing.xxl)
+        .padding(.top, isShortSheet ? Theme.Spacing.xs : Theme.Spacing.xl)
+        .padding(.bottom, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xxl)
         .contentShape(Rectangle())
         .onTapGesture {
             HapticManager.shared.lightTap()
@@ -810,17 +829,17 @@ struct AddExpenseView: View {
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
                 .opacity(0.001)
-                .frame(maxWidth: .infinity, minHeight: 80)
+                .frame(maxWidth: .infinity, minHeight: isShortSheet ? 48 : 80)
                 .allowsHitTesting(false)
 
             // Visible display — symbol + digit + ghost-symbol mirror.
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(currencySymbol)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.system(size: heroSymbolSize, weight: .bold, design: .rounded))
                     .foregroundColor(isRefund ? .green : .appPrimary)
 
                 Text(displayAmount)
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .font(.system(size: heroAmountSize, weight: .bold, design: .rounded))
                     .foregroundColor(isRefund ? .green : displayAmount == "0" ? .primary.opacity(0.25) : .primary)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -830,7 +849,7 @@ struct AddExpenseView: View {
                 // Ghost mirror — same font/size as the leading currency
                 // symbol but invisible. Optically centres the digit.
                 Text(currencySymbol)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.system(size: heroSymbolSize, weight: .bold, design: .rounded))
                     .foregroundColor(.clear)
                     .accessibilityHidden(true)
             }
@@ -1165,7 +1184,7 @@ struct AddExpenseView: View {
                 ZStack {
                     Circle()
                         .fill(Color.forCategory(category.color).opacity(isSelected ? 0.30 : 0.18))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                     Image(systemName: category.icon)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Color.forCategory(category.color))
@@ -1201,7 +1220,7 @@ struct AddExpenseView: View {
                 ZStack {
                     Circle()
                         .fill(Color.forCategory(category.colorName).opacity(isSelected ? 0.30 : 0.18))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                     Image(systemName: category.icon)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Color.forCategory(category.colorName))
@@ -1237,7 +1256,7 @@ struct AddExpenseView: View {
                 ZStack {
                     Circle()
                         .fill(Color.appPrimary.opacity(0.10))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                         .overlay(
                             Circle().stroke(Color.appPrimary.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         )
@@ -1997,7 +2016,7 @@ struct AddExpenseView: View {
     /// stacked list.
     private var formScrollContent: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: Theme.Spacing.xxxl) {
+            VStack(spacing: isShortSheet ? Theme.Spacing.xs : Theme.Spacing.xxxl) {
                 if showingDraftRestored && !isEditing {
                     draftRestoredBanner
                 }
@@ -2008,7 +2027,7 @@ struct AddExpenseView: View {
                 secondaryFieldsList
             }
             .padding(.horizontal, Theme.Spacing.xxl)
-            .padding(.top, Theme.Spacing.lg)
+            .padding(.top, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.lg)
             .padding(.bottom, 60)
             .frame(maxWidth: .infinity, alignment: .leading)
         }

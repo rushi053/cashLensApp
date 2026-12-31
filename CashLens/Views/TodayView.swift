@@ -1980,7 +1980,9 @@ struct TodayView: View {
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     // Three lines cut the sentence off at large text.
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 6 : 3)
+                    // Accessibility sizes need the full sentence, which
+                    // still ran past six lines on a short phone.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
