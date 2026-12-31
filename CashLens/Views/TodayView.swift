@@ -2492,7 +2492,10 @@ struct TodayVerdict: Sendable, Equatable {
             .reduce(0) { $0 + $1.signedAmount }
         let totalDays = cal.range(of: .day, in: .month, for: now)?.count ?? 30
         let daysElapsed = max(1, cal.dateComponents([.day], from: monthInterval.start, to: now).day.map { $0 + 1 } ?? 1)
-        let daysRemaining = max(0, totalDays - daysElapsed)
+        // Count today, matching Budget.daysRemaining. On the last day
+        // of the month this is 1, not 0, so the card never says the
+        // month has already ended while the user is still spending.
+        let daysRemaining = max(1, totalDays - daysElapsed + 1)
         let dailyPace = spent / Double(daysElapsed)
         let projection = daysElapsed >= 3 ? dailyPace * Double(totalDays) : nil
         return TodayVerdict(

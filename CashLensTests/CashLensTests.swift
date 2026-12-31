@@ -415,3 +415,31 @@ struct DaysLeftPhraseTests {
         #expect(Budget.daysLeftPhrase(0) == "0 days left")
     }
 }
+
+struct FreeTodayDaysLeftTests {
+    private let calendar = Calendar.current
+
+    private func day(_ y: Int, _ m: Int, _ d: Int) -> Date {
+        calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+    }
+
+    private func daysLeft(on date: Date) -> Int? {
+        TodayVerdict.compute(
+            expenses: [],
+            overallProgress: nil,
+            overallPeriodKind: nil,
+            categoryProgressList: [],
+            currency: .usd,
+            now: date
+        ).daysLeft
+    }
+
+    @Test func lastDayOfTheMonthStillCountsToday() {
+        #expect(daysLeft(on: day(2026, 12, 31)) == 1)
+    }
+
+    @Test func midMonthCountsTodayAsStillLeft() {
+        // 15 December: today plus the 16 days after it.
+        #expect(daysLeft(on: day(2026, 12, 15)) == 17)
+    }
+}
