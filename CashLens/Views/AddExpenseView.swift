@@ -420,23 +420,6 @@ struct AddExpenseView: View {
         .onDisappear {
             flushPendingSheetPublish()
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                if focusedField == .amount {
-                    amountOperatorButton("+", label: "Add")
-                    amountOperatorButton("−", label: "Subtract")
-                    amountOperatorButton("×", label: "Multiply")
-                    amountOperatorButton("÷", label: "Divide")
-                    Button("=") { commitAmountExpression() }
-                        .font(.body.weight(.semibold))
-                        .disabled(!AmountExpression.isExpression(amount))
-                        .accessibilityLabel("Equals")
-                    Spacer()
-                    Button("Done") { focusedField = nil }
-                        .fontWeight(.semibold)
-                }
-            }
-        }
         .onChange(of: title) { _, _ in
             if !isEditing {
                 saveDraftWithDelay()
@@ -2547,7 +2530,7 @@ struct AddExpenseView: View {
     /// has been reached. Prevents accidental clutter in the chip strip.
     private var canSaveCurrentAsTemplate: Bool {
         guard !isEditing, isFormValid else { return false }
-        guard let amountValue = resolvedAmount(), amountValue.isFinite, amountValue > 0 else {
+        guard let amountValue = viewModel.parseAmount(amount), amountValue.isFinite, amountValue > 0 else {
             return false
         }
         let candidate = ExpenseTemplate(
@@ -2701,39 +2684,6 @@ struct AddExpenseView: View {
         paymentMethod = snapshot.paymentMethod
     }
 
-    /// Plain amounts use the existing parser. A typed expression such
-    /// as `120+45` is evaluated only here, in Add Expense.
-    private func resolvedAmount() -> Double? {
-        AmountExpression.value(of: amount) { viewModel.parseAmount($0) }
-    }
-
-    private func amountOperatorButton(_ symbol: String, label: String) -> some View {
-        Button(symbol) { appendAmountOperator(symbol) }
-            .font(.body.weight(.semibold))
-            .accessibilityLabel(label)
-    }
-
-    private func appendAmountOperator(_ symbol: String) {
-        let ascii: String
-        switch symbol {
-        case "−": ascii = "-"
-        default: ascii = symbol
-        }
-        guard !amount.isEmpty else { return }
-        if let last = amount.last, "+-*/×÷−".contains(last) {
-            amount.removeLast()
-        }
-        guard !amount.isEmpty else { return }
-        amount.append(contentsOf: ascii)
-        HapticManager.shared.lightTap()
-    }
-
-    private func commitAmountExpression() {
-        guard let value = resolvedAmount(), value.isFinite, value > 0 else { return }
-        amount = AmountExpression.plainString(for: value)
-        HapticManager.shared.lightTap()
-    }
-
     private func formatTemplateAmountForInput(_ value: Double) -> String {
         // Mirror the input style: integers shown without decimals, others
         // shown with up to 2 decimals. Avoids "5.00" when "5" is friendlier.
@@ -2744,7 +2694,7 @@ struct AddExpenseView: View {
     }
 
     private func saveCurrentAsTemplate() {
-        guard let amountValue = resolvedAmount(), amountValue.isFinite, amountValue > 0 else {
+        guard let amountValue = viewModel.parseAmount(amount), amountValue.isFinite, amountValue > 0 else {
             return
         }
         let trimmedName = templateNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3344,7 +3294,7 @@ struct AddExpenseView: View {
         var appliedSomething = false
 
         if let total = result.totalAmount {
-            let currentValue = resolvedAmount() ?? 0
+            let currentValue = viewModel.parseAmount(amount) ?? 0
             let amountIsEmpty = amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if amountIsEmpty || currentValue == 0 {
                 let filled = formatOCRAmount(total)
@@ -3433,14 +3383,14 @@ struct AddExpenseView: View {
     private var isFormValid: Bool {
         if isEditing {
             // For editing, we only need a non-empty title and a valid amount
-            let parsedAmount = resolvedAmount()
+            let parsedAmount = viewModel.parseAmount(amount)
             // In edit mode, don't require the amount to be positive, just valid
             return !title.isEmpty && parsedAmount != nil
         } else {
             // For new expenses, we need a non-empty title and a positive amount
-            return !title.isEmpty &&
-                   !amount.isEmpty &&
-                   (resolvedAmount() ?? 0) > 0
+            return !title.isEmpty && 
+                   !amount.isEmpty && 
+                   (viewModel.parseAmount(amount) ?? 0) > 0
         }
     }
     
@@ -3483,7 +3433,7 @@ struct AddExpenseView: View {
     }
 
     private func handleSaveTap() {
-        guard let amountValue = resolvedAmount() else { return }
+        guard let amountValue = viewModel.parseAmount(amount) else { return }
         pendingAmountValue = amountValue
 
         if let onSave = onSave {
@@ -3609,7 +3559,7 @@ struct AddExpenseView: View {
     // MARK: - Actions
     
     private func addExpense() {
-        guard let amountValue = resolvedAmount() else { return }
+        guard let amountValue = viewModel.parseAmount(amount) else { return }
         
         // Enhanced haptic feedback sequence
         HapticManager.shared.mediumTap()
