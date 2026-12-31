@@ -507,6 +507,10 @@ struct StatisticsView: View {
                 }
             }
         }
+        // At accessibility sizes the selected chip can sit under the
+        // floating add button. Reserve that corner on the chip row
+        // only, so the month label between the chevrons keeps its width.
+        .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 72 : 0)
     }
 
     /// Apple-Fitness-style period navigation: back chevron + center label + forward chevron.
@@ -527,9 +531,11 @@ struct StatisticsView: View {
                 showingDateRangePicker = true
             } label: {
                 HStack(spacing: Theme.Spacing.sm) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.appPrimary)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Image(systemName: "calendar")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.appPrimary)
+                    }
                     Text(currentPeriodLabel)
                         .font(.subheadline)
                         .fontWeight(.semibold)
@@ -1242,7 +1248,7 @@ struct StatisticsView: View {
                     .minimumScaleFactor(0.55)
                     // Same overlap as Today: at accessibility sizes the
                     // hero total sits under the floating add button.
-                    .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 56 : 0)
+                    .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 88 : 0)
                     .contentTransition(.numericText())
                     // Listen to amount AND currency so a Settings switch
                     // refreshes the hero immediately instead of being held
