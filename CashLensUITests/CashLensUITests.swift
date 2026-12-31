@@ -95,7 +95,13 @@ final class CashLensUITests: XCTestCase {
 
         let titleField = app.textFields["What was it for?"].firstMatch
         XCTAssertTrue(titleField.waitForExistence(timeout: 4), "Title field missing")
+        // On iPad the decimal pad can stay up after the amount entry and
+        // swallow the first tap, so the title field never gets focus.
         titleField.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 2) {
+            titleField.tap()
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Title field did not take keyboard focus")
         titleField.typeText("Today refresh")
 
         let save = app.buttons["Add Expense"].firstMatch
