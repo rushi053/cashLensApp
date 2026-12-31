@@ -235,6 +235,100 @@ final class CashLensUITests: XCTestCase {
         XCTAssertTrue(you.waitForExistence(timeout: 4), "Closing the paywall did not return to You")
     }
 
+    /// Short phones used to hide the subscription category names
+    /// behind the save button. The first category label must be
+    /// on screen without scrolling.
+    @MainActor
+    func testAddSubscriptionShowsCategoryNames() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES"
+        ]
+        app.launch()
+
+        let you = app.tabBars.buttons["You"]
+        XCTAssertTrue(you.waitForExistence(timeout: 12), "Tab shell did not appear")
+        you.tap()
+
+        let subscriptions = app.staticTexts["Subscriptions"].firstMatch
+        var attempts = 0
+        while !subscriptions.isHittable && attempts < 8 {
+            app.swipeUp()
+            attempts += 1
+        }
+        XCTAssertTrue(subscriptions.waitForExistence(timeout: 4), "Subscriptions row missing")
+        subscriptions.tap()
+
+        let add = app.buttons["Add subscription"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 6), "Add subscription button missing")
+        add.tap()
+
+        // The amount field can raise the decimal pad on appear, which
+        // covers the category row. Dismiss it before checking that the
+        // names themselves sit above the save button.
+        if app.keyboards.firstMatch.waitForExistence(timeout: 2) {
+            app.swipeDown()
+        }
+        let groceries = app.staticTexts["Groceries"].firstMatch
+        XCTAssertTrue(groceries.waitForExistence(timeout: 6), "Subscription category name missing")
+        XCTAssertTrue(groceries.isHittable, "Subscription category name stayed hidden behind the save button")
+    }
+
+    /// Onboarding's first-expense categories wrap on a narrow phone
+    /// so Transportation is fully visible without a sideways swipe.
+    @MainActor
+    func testOnboardingShowsTransportationCategory() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "NO",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES"
+        ]
+        app.launch()
+
+        let continueButton = app.buttons["Continue"].firstMatch
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 12), "Onboarding did not appear")
+        continueButton.tap()
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 4))
+        continueButton.tap()
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 4))
+        continueButton.tap()
+
+        let transportation = app.buttons["Transportation"].firstMatch
+        XCTAssertTrue(transportation.waitForExistence(timeout: 6), "Transportation category missing")
+        XCTAssertTrue(transportation.isHittable, "Transportation category was clipped off the onboarding form")
+    }
+
+    /// At the largest text size, Activity must show the full search
+    /// label and the Subscriptions filter without clipping.
+    @MainActor
+    func testActivitySearchAndSubscriptionsStayReadableAtLargeText() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
+        ]
+        app.launch()
+
+        let activity = app.tabBars.buttons["Activity"]
+        XCTAssertTrue(activity.waitForExistence(timeout: 12), "Tab shell did not appear")
+        activity.tap()
+
+        let search = app.buttons["Search expenses"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 6), "Search expenses control missing")
+        XCTAssertTrue(app.staticTexts["Search expenses"].firstMatch.waitForExistence(timeout: 2), "Search label was truncated")
+
+        let subscriptions = app.buttons["Subscriptions"].firstMatch
+        XCTAssertTrue(subscriptions.waitForExistence(timeout: 4), "Subscriptions filter missing")
+        XCTAssertTrue(subscriptions.isHittable, "Subscriptions filter was clipped off screen")
+    }
+
     @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {
