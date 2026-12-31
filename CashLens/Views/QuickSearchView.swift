@@ -710,6 +710,7 @@ struct QuickSearchView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
+                        .layoutPriority(0)
 
                     Text("·")
                         .font(.caption)
@@ -718,6 +719,9 @@ struct QuickSearchView: View {
                     Text(expense.date, format: .dateTime.month(.abbreviated).day().year())
                         .font(.caption)
                         .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
 
                     if let tags = expense.tags, !tags.isEmpty {
                         Text("·")
