@@ -376,22 +376,18 @@ struct AllExpensesView: View {
     private var quickFiltersRow: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
-                // "All" and "Subscriptions" are the two filters people
-                // reach for first. At accessibility sizes they no longer
-                // fit beside each other, so wrap just those two and keep
-                // the category chips on a scrolling row. Wrapping every
-                // category made the pinned header taller than the phone.
-                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-                    ChipFlowLayout(spacing: Theme.Spacing.sm + 2, rowSpacing: Theme.Spacing.sm) {
-                        primaryFilterChips
+                // At accessibility sizes the chips are tall. Stacking
+                // "All" and "Subscriptions" above the category row made
+                // the header taller than a short phone, so the expense
+                // list never came on screen. One scrolling row keeps
+                // every filter reachable and leaves the list visible.
+                ScrollView(.horizontal, showsIndicators: true) {
+                    HStack(spacing: Theme.Spacing.sm + 2) {
+                        quickFilterChips
                     }
                     .padding(.horizontal, Theme.Spacing.lg)
-                    categoryFilterScroller
+                    .padding(.top, Theme.Spacing.xs + 2)
                 }
-                .padding(.top, Theme.Spacing.xs + 2)
-                // The pinned header can run out of room on a short
-                // phone. Without this, the category row was squeezed
-                // and its labels dropped back to the default size.
                 .fixedSize(horizontal: false, vertical: true)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -403,16 +399,6 @@ struct AllExpensesView: View {
                 }
             }
         }
-    }
-
-    private var categoryFilterScroller: some View {
-        ScrollView(.horizontal, showsIndicators: true) {
-            HStack(spacing: Theme.Spacing.sm + 2) {
-                categoryFilterChips
-            }
-            .padding(.horizontal, Theme.Spacing.lg)
-        }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
