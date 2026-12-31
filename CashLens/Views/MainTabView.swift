@@ -1,5 +1,6 @@
 import SwiftUI
 import StoreKit
+import UIKit
 
 /// v2 information architecture — see `redesign/v2` notes in
 /// the project README and the audit canvases.
@@ -362,6 +363,7 @@ struct MainTabView: View {
                     onRequestAddExpense: { showingAddExpense = true }
                 )
                     .environmentObject(viewModel)
+                    .windowControlClearance()
                     .id("today-\(themeId)")
             }
 
@@ -369,12 +371,14 @@ struct MainTabView: View {
                 AllExpensesView(isRootTab: true, onRequestAddExpense: { showingAddExpense = true })
                     .environmentObject(viewModel)
                     .environmentObject(categoryViewModel)
+                    .windowControlClearance()
                     .id("activity-\(themeId)")
             }
 
             SwiftUI.Tab("Insights", systemImage: "chart.bar.xaxis", value: Tab.insights) {
                 StatisticsView()
                     .environmentObject(viewModel)
+                    .windowControlClearance()
                     .id("insights-\(themeId)")
             }
 
@@ -388,6 +392,7 @@ struct MainTabView: View {
                 // removes that fan-out; settings don't need to keep
                 // scroll position across tabs.
                 youTabRoot(themeId: themeId)
+                    .windowControlClearance()
             }
         }
         // Regular width (iPad, Duo inner display) gets the system
@@ -512,6 +517,7 @@ struct MainTabView: View {
                     )
                         .environmentObject(viewModel)
                         .safeAreaPadding(.bottom, legacyBarInset)
+                        .windowControlClearance()
                         .tag(Tab.today)
                         .id("today-\(themeId)")
 
@@ -519,17 +525,20 @@ struct MainTabView: View {
                         .environmentObject(viewModel)
                         .environmentObject(categoryViewModel)
                         .safeAreaPadding(.bottom, legacyBarInset)
+                        .windowControlClearance()
                         .tag(Tab.activity)
                         .id("activity-\(themeId)")
 
                     StatisticsView()
                         .environmentObject(viewModel)
                         .safeAreaPadding(.bottom, legacyBarInset)
+                        .windowControlClearance()
                         .tag(Tab.insights)
                         .id("insights-\(themeId)")
 
                     youTabRoot(themeId: themeId)
                         .safeAreaPadding(.bottom, legacyBarInset)
+                        .windowControlClearance()
                         .tag(Tab.you)
                 }
                 .environment(\.bulkSelectionBinding, $isBulkSelecting)
@@ -689,6 +698,28 @@ struct MainTabView: View {
             }
         }
         .id("you-\(themeId)")
+    }
+}
+
+/// iPad window controls sit over the top-leading corner of a compact
+/// window. The window still reports a top safe area, but the tab
+/// roots' custom headers draw under those controls, so the greeting
+/// and titles need to start below them. iPhone already clears its
+/// status bar, and a regular-width iPad layout starts below the
+/// floating tab bar, so this adds nothing there.
+private struct WindowControlClearance: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    func body(content: Content) -> some View {
+        let needsClearance = UIDevice.current.userInterfaceIdiom == .pad
+            && horizontalSizeClass == .compact
+        content.safeAreaPadding(.top, needsClearance ? 40 : 0)
+    }
+}
+
+private extension View {
+    func windowControlClearance() -> some View {
+        modifier(WindowControlClearance())
     }
 }
 
