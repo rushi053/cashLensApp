@@ -722,6 +722,10 @@ struct QuickSearchView: View {
                     searchAmount(expense)
                 }
             }
+            // The title is often shorter than the category line. Without
+            // this, the column sized itself to "Lunch" and "Education"
+            // became "Educ…" even though the date and amount left room.
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Spacer(minLength: Theme.Spacing.sm)
 

@@ -5,6 +5,7 @@
 //  Created by Rushiraj Jadeja on 10/03/25.
 //
 
+import UIKit
 import XCTest
 
 final class CashLensUITests: XCTestCase {
@@ -367,6 +368,45 @@ final class CashLensUITests: XCTestCase {
         XCTAssertTrue(amount.isHittable, "Search result amount was clipped off screen")
         let screen = app.windows.firstMatch.frame
         XCTAssertLessThanOrEqual(amount.frame.maxX, screen.maxX + 1, "Search result amount ran off the right edge")
+    }
+
+    /// On a standard-width phone the search row has room for the
+    /// category and the date. The category used to shrink to the
+    /// short title above it, so "Education" rendered as "Educ…".
+    @MainActor
+    func testSearchCategoryNameStaysWholeOnAStandardPhone() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES",
+            "-CLSeedExpenses", "120"
+        ]
+        app.launch()
+
+        let activity = app.tabBars.buttons["Activity"]
+        XCTAssertTrue(activity.waitForExistence(timeout: 12), "Tab shell did not appear")
+        activity.tap()
+
+        let search = app.buttons["Search expenses"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 6), "Search expenses control missing")
+        search.tap()
+
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6), "Search field missing")
+        field.tap()
+        field.typeText("Lunch")
+
+        let category = app.staticTexts["Education"].firstMatch
+        XCTAssertTrue(category.waitForExistence(timeout: 6), "Education search result missing")
+        let font = UIFont.preferredFont(forTextStyle: .caption1)
+        let needed = ("Education" as NSString).size(withAttributes: [.font: font]).width
+        XCTAssertGreaterThanOrEqual(
+            category.frame.width + 1.5,
+            needed,
+            "Search category name was truncated"
+        )
     }
 
     @MainActor
