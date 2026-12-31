@@ -133,6 +133,9 @@ struct OnboardingView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
+                // The keyboard lifts the button over the page. Clip so
+                // a tall page cannot draw underneath Save Expense.
+                .clipped()
 
                 ctaFooter
                     .padding(.horizontal, Theme.Spacing.xl)
@@ -212,24 +215,61 @@ struct OnboardingView: View {
     }
 
     /// Portrait / regular height: hero above copy above control.
+    /// Short phones, the keyboard, and large text can make the page
+    /// taller than the space above the button. The scroll view keeps
+    /// the centred layout when the page fits, and scrolls instead of
+    /// clipping the last row or sliding the title under the progress
+    /// bar. A plain scroll view is used because `ViewThatFits` stopped
+    /// the first-expense amount field from taking focus.
     private func regularHeightPage(for step: OnboardingStep) -> some View {
-        VStack(spacing: Theme.Spacing.xl) {
-            Spacer(minLength: 0)
+        // GeometryReader reports the height actually left above the
+        // button after the keyboard appears. `containerRelativeFrame`
+        // kept the pre-keyboard height, so the title field sat under
+        // Save Expense and the page would not scroll.
+        GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: Theme.Spacing.xl) {
+                        Spacer(minLength: 0)
 
-            hero(for: step)
+                        hero(for: step)
 
-            pageCopy(for: step)
+                        pageCopy(for: step)
 
-            inlineControl(for: step)
+                        inlineControl(for: step)
 
-            Spacer(minLength: 0)
+                        Spacer(minLength: 0)
+
+                        // A short tail so scrolling the title to the
+                        // bottom of the page leaves it just above Save
+                        // Expense, without pushing the amount off screen.
+                        Color.clear
+                            .frame(height: step == .firstExpense && focusedField != nil ? 8 : 0)
+                            .id("onboardingFirstExpenseBottom")
+                    }
+                    // Regular width (iPad, Duo inner display): a centred form-width
+                    // column so the first-expense form and the currency control
+                    // don't stretch across the display. `readableColumn` is a
+                    // no-op on compact width (see `ReadableColumnModifier`).
+                    .readableColumn(maxWidth: LargeScreenLayout.formMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: geo.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: focusedField) { _, field in
+                    // On a short phone the decimal pad covers the optional
+                    // title. Bring that field above the Save button so the
+                    // user can name the expense without hunting for it.
+                    guard step == .firstExpense, field != nil else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo("onboardingFirstExpenseBottom", anchor: .bottom)
+                        }
+                    }
+                }
+            }
         }
-        // Regular width (iPad, Duo inner display): a centred form-width
-        // column so the first-expense form and the currency control
-        // don't stretch across the display. `readableColumn` is a
-        // no-op on compact width (see `ReadableColumnModifier`).
-        .readableColumn(maxWidth: LargeScreenLayout.formMaxWidth)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Compact height (landscape): hero in the leading half, copy +
@@ -503,6 +543,7 @@ struct OnboardingView: View {
             .fieldCard(isFocused: focusedField == .title)
             .contentShape(Rectangle())
             .onTapGesture { focusedField = .title }
+            .id("onboardingFirstExpenseTitle")
     }
 
     private var firstExpenseIsValid: Bool {
@@ -868,7 +909,7 @@ private struct PrivacyHero: View {
         }
         .scaleEffect(animateIn || reduceMotion ? 1.0 : 0.86)
         .opacity(animateIn ? 1.0 : 0.0)
-        .frame(height: 130)
+        .frame(height: 104)
         .onAppear { run(isActive) }
         .onChange(of: isActive) { _, nowActive in run(nowActive) }
     }
@@ -965,7 +1006,7 @@ private struct FeatureRow: View {
             Spacer(minLength: 8)
         }
         .padding(.horizontal, Theme.Spacing.lg)
-        .padding(.vertical, Theme.Spacing.md - 2)
+        .padding(.vertical, Theme.Spacing.sm)
     }
 }
 
