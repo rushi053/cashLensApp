@@ -31,6 +31,34 @@ final class CashLensUITests: XCTestCase {
         // Use XCTAssert and related functions to verify your tests produce the correct results.
     }
 
+    /// Free users never see a budget on Today, so the onboarding
+    /// capability preview must not promise a $2,000 budget or an
+    /// On Track verdict.
+    @MainActor
+    func testOnboardingCapabilityPreviewShowsFreeMonthSpend() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "NO",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES"
+        ]
+        app.launch()
+
+        let continueButton = app.buttons["Continue"].firstMatch
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 12), "Onboarding did not appear")
+        continueButton.tap() // Welcome → Privacy
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 4))
+        continueButton.tap() // Privacy → Capability
+
+        let preview = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "spent this month")).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 6), "Capability preview did not show the free month-spend line")
+        XCTAssertFalse(app.staticTexts["ON TRACK"].exists, "Capability preview still shows a budget verdict")
+        XCTAssertFalse(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "budget")).firstMatch.exists,
+            "Capability preview still mentions a budget"
+        )
+    }
+
     @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {

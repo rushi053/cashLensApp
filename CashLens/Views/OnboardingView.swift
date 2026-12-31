@@ -992,144 +992,80 @@ private struct CapabilityPreviewStack: View {
 
 // MARK: - Today preview card
 //
-// Faithful reproduction of the real Today verdict card. Uses the
-// user's selected currency for all amounts so the preview feels
-// personal ("the app already knows my currency"). Uses semantic
-// colours (status green, etc.) within the card because that's
-// what the live card shows; dropping them would lie about the
-// product. The card chrome itself is the same elevated white
-// `cardSurface()` the user sees on Today.
+// Faithful reproduction of the free Today card a new user actually
+// sees: month-so-far spend and a pace projection, with no budget
+// ring, no "On Track" verdict, and no dollar limit. Budgets are Pro,
+// so showing "$2,000 budget" here promised a lock.
 //
-// v7: the hero numeral rolls up from zero via `numericText` — the
-// preview *behaves* like the product (Copilot-style data-as-motion)
-// instead of showing a static screenshot-of-a-number.
+// Uses the user's selected currency so the preview feels personal.
+// The card chrome is the same `cardSurface()` Today uses.
+//
+// The hero numeral rolls up from zero via `numericText` — the
+// preview *behaves* like the product instead of showing a static
+// screenshot of a number.
 private struct TodayPreviewCard: View {
     let viewModel: ExpenseViewModel
     let isActive: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var animateRing = false
     @State private var animateContent = false
     @State private var displayedSpent: Double = 0
 
-    private let tint: Color = .green
-    private let ringTarget: CGFloat = 0.62
     private let spentAmount: Double = 1247.80
-    private let budgetTotal: Double = 2000
+    private let projectedAmount: Double = 1680
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-            HStack(spacing: Theme.Spacing.sm) {
-                statusPill
-                Spacer()
-                daysLeftChip
-            }
-
-            HStack(alignment: .center, spacing: Theme.Spacing.lg) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    Text("SPENT THIS MONTH")
-                        .font(.caption2.weight(.semibold))
-                        .tracking(0.8)
-                        .foregroundColor(.secondary)
-                    Text(viewModel.formattedAmount(displayedSpent))
-                        .font(.system(size: 30, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundColor(.primary)
-                        .contentTransition(.numericText(value: displayedSpent))
-                        .opacity(animateContent ? 1 : 0)
-                    Text("of \(viewModel.formattedAmount(budgetTotal)) budget")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer(minLength: 0)
-
-                ring
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("SPENT")
+                    .font(.caption2.weight(.semibold))
+                    .tracking(0.8)
+                    .foregroundColor(.secondary)
+                Text(viewModel.formattedAmount(displayedSpent))
+                    .font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(.primary)
+                    .contentTransition(.numericText(value: displayedSpent))
+                    .opacity(animateContent ? 1 : 0)
+                Text("spent this month")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
 
             HStack(spacing: 6) {
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 10, weight: .bold))
-                Text("Pacing 18% under last month")
+                Image(systemName: "arrow.right.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("At this pace → \(viewModel.formattedAmount(projectedAmount)) by month-end")
                     .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
             }
-            .foregroundColor(tint)
+            .foregroundColor(.appPrimary)
             .padding(.horizontal, Theme.Spacing.sm + 2)
             .padding(.vertical, 5)
-            .background(Capsule().fill(tint.opacity(0.12)))
+            .background(Capsule().fill(Color.appPrimary.opacity(0.10)))
             .opacity(animateContent ? 1 : 0)
             .offset(y: animateContent || reduceMotion ? 0 : 8)
         }
         .padding(Theme.Spacing.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(radius: Theme.Radius.hero)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Today preview. Spent \(viewModel.formattedAmount(spentAmount)) this month. At this pace, \(viewModel.formattedAmount(projectedAmount)) by month-end.")
         .onAppear { runAnimations(active: isActive) }
         .onChange(of: isActive) { _, new in runAnimations(active: new) }
-    }
-
-    private var statusPill: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(tint)
-                .frame(width: 7, height: 7)
-            Text("ON TRACK")
-                .font(.system(size: 11, weight: .heavy))
-                .tracking(0.6)
-        }
-        .foregroundColor(tint)
-        .padding(.horizontal, Theme.Spacing.sm + 2)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(tint.opacity(0.14)))
-    }
-
-    private var daysLeftChip: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "calendar")
-                .font(.system(size: 10, weight: .bold))
-            Text("8 days left")
-                .font(.system(size: 11, weight: .semibold))
-        }
-        .foregroundColor(.secondary)
-        .padding(.horizontal, Theme.Spacing.sm + 2)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(Color.primary.opacity(0.06)))
-    }
-
-    private var ring: some View {
-        ZStack {
-            Circle()
-                .stroke(tint.opacity(0.18), lineWidth: 6)
-                .frame(width: 68, height: 68)
-            Circle()
-                .trim(from: 0, to: animateRing ? ringTarget : 0)
-                .stroke(tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .frame(width: 68, height: 68)
-                .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .easeOut(duration: 1.0), value: animateRing)
-            Text(animateRing ? "62%" : "0%")
-                .font(.system(size: 14, weight: .heavy, design: .rounded))
-                .foregroundColor(tint)
-                .contentTransition(.numericText())
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.6), value: animateRing)
-        }
     }
 
     private func runAnimations(active: Bool) {
         if active {
             animateContent = false
-            animateRing = false
             displayedSpent = 0
             if reduceMotion {
-                // No choreography: content appears, numbers are final.
                 withAnimation(.easeOut(duration: 0.25)) { animateContent = true }
-                animateRing = true
                 displayedSpent = spentAmount
             } else {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.78).delay(0.08)) {
                     animateContent = true
-                }
-                withAnimation(.easeOut(duration: 1.0).delay(0.18)) {
-                    animateRing = true
                 }
                 withAnimation(.easeOut(duration: 0.9).delay(0.2)) {
                     displayedSpent = spentAmount
@@ -1137,7 +1073,6 @@ private struct TodayPreviewCard: View {
             }
         } else {
             animateContent = false
-            animateRing = false
             displayedSpent = 0
         }
     }
