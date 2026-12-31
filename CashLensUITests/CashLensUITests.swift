@@ -327,6 +327,46 @@ final class CashLensUITests: XCTestCase {
         let subscriptions = app.buttons["Subscriptions"].firstMatch
         XCTAssertTrue(subscriptions.waitForExistence(timeout: 4), "Subscriptions filter missing")
         XCTAssertTrue(subscriptions.isHittable, "Subscriptions filter was clipped off screen")
+
+        // The filter header used to fill the phone, so the ledger
+        // never appeared. An empty store shows this title.
+        let empty = app.staticTexts["Nothing here yet"].firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 4), "Activity list stayed off screen at large text")
+    }
+
+    /// Search amounts used to clip off the right edge at the largest
+    /// text size. The amount must stay fully on screen.
+    @MainActor
+    func testSearchAmountStaysVisibleAtLargeText() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES",
+            "-CLSeedExpenses", "8",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
+        ]
+        app.launch()
+
+        let activity = app.tabBars.buttons["Activity"]
+        XCTAssertTrue(activity.waitForExistence(timeout: 12), "Tab shell did not appear")
+        activity.tap()
+
+        let search = app.buttons["Search expenses"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 6), "Search expenses control missing")
+        search.tap()
+
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6), "Search field missing")
+        field.tap()
+        field.typeText("Lunch")
+
+        let amount = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '$'")).firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 6), "Search result amount missing")
+        XCTAssertTrue(amount.isHittable, "Search result amount was clipped off screen")
+        let screen = app.windows.firstMatch.frame
+        XCTAssertLessThanOrEqual(amount.frame.maxX, screen.maxX + 1, "Search result amount ran off the right edge")
     }
 
     @MainActor
