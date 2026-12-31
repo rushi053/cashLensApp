@@ -103,8 +103,8 @@ struct SettingsRow<Trailing: View>: View {
                 // "Default Time Frame" / "Theme & Appearance" onto two
                 // lines beside their values; shrink a little instead.
                 // Accessibility sizes keep wrapping (never truncate).
-                .lineLimit(lineLimit)
-                .minimumScaleFactor(0.85)
+                .lineLimit(lineLimit ?? (dynamicTypeSize.isAccessibilitySize ? 2 : nil))
+                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.45 : 0.85)
             if let subtitle {
                 Text(subtitle)
                     .font(.caption)
@@ -191,6 +191,10 @@ struct SettingsGroup<Content: View>: View {
                     .font(.caption2.weight(.semibold))
                     .tracking(0.8)
                     .foregroundColor(.secondary)
+                    // "PERSONALIZATION" hyphenated across two lines at
+                    // the largest text size. Keep the header on one line.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .padding(.leading, Theme.Spacing.md)
             }
             VStack(spacing: 0) {
