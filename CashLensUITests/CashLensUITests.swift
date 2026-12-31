@@ -63,7 +63,6 @@ final class CashLensUITests: XCTestCase {
         XCTAssertFalse(capabilityCopy.label.localizedCaseInsensitiveContains("daily verdict"), "Capability page still promises a daily verdict the free Today screen does not show")
         XCTAssertFalse(capabilityCopy.label.localizedCaseInsensitiveContains("budget"), "Capability page still mentions a budget")
     }
-    }
 
     @MainActor
     func testLaunchPerformance() throws {
