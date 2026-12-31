@@ -36,7 +36,7 @@ struct EmptyStatePanel<Action: View>: View {
                 // mid-word at the largest text size. Scale the title
                 // so the words stay whole.
                 .lineLimit(3)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.4)
                 .padding(.bottom, Theme.Spacing.sm)
 
             Text(message)
