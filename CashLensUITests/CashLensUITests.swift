@@ -276,6 +276,14 @@ final class CashLensUITests: XCTestCase {
         let groceries = app.staticTexts["Groceries"].firstMatch
         XCTAssertTrue(groceries.waitForExistence(timeout: 6), "Subscription category name missing")
         XCTAssertTrue(groceries.isHittable, "Subscription category name stayed hidden behind the save button")
+
+        let startDate = app.staticTexts["START DATE"].firstMatch
+        XCTAssertTrue(startDate.waitForExistence(timeout: 4), "Start date label missing")
+        XCTAssertTrue(startDate.isHittable, "Start date stayed hidden behind the save button")
+
+        let pickDate = app.buttons["Pick a date"].firstMatch
+        XCTAssertTrue(pickDate.waitForExistence(timeout: 4), "Pick a date chip missing")
+        XCTAssertTrue(pickDate.isHittable, "Start date chips stayed clipped by the save button")
     }
 
     /// Onboarding's first-expense categories wrap on a narrow phone

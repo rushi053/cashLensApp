@@ -25,9 +25,19 @@ struct AddSubscriptionView: View {
     @EnvironmentObject var categoryViewModel: CategoryViewModel
     @ObservedObject var subscriptionViewModel: SubscriptionViewModel
     /// Sheet height, used to tighten the form on short phones so the
-    /// category names stay above the save button.
+    /// category names and the start date stay above the save button.
     @State private var sheetHeight: CGFloat = 0
     private var isShortSheet: Bool { sheetHeight > 0 && sheetHeight < 740 }
+    /// Short sheets also drop the hero a step so the date row is not
+    /// pushed under the save button. Accessibility sizes keep a
+    /// slightly larger figure so the amount stays easy to read.
+    private var heroAmountSize: CGFloat {
+        if isShortSheet { return dynamicTypeSize.isAccessibilitySize ? 40 : 46 }
+        return 72
+    }
+    private var heroSymbolSize: CGFloat {
+        isShortSheet ? 32 : 44
+    }
 
     // MARK: - State
 
@@ -188,7 +198,7 @@ struct AddSubscriptionView: View {
 
     private var formScrollContent: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: isShortSheet ? Theme.Spacing.lg : Theme.Spacing.xxxl) {
+            VStack(spacing: isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xxxl) {
                 heroAmountTile
                 compactNameField
                 smartCategoryRow
@@ -196,7 +206,7 @@ struct AddSubscriptionView: View {
                 moreOptionsSection
             }
             .padding(.horizontal, Theme.Spacing.xxl)
-            .padding(.top, Theme.Spacing.lg)
+            .padding(.top, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.lg)
             .padding(.bottom, 60)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -209,20 +219,22 @@ struct AddSubscriptionView: View {
     // MARK: - Hero amount tile (twin of AddExpense)
 
     private var heroAmountTile: some View {
-        VStack(spacing: Theme.Spacing.lg) {
+        VStack(spacing: isShortSheet ? Theme.Spacing.sm : Theme.Spacing.lg) {
             frequencySelectorPill
             heroAmountEyebrow
             heroAmountValueRow
 
             // Inline "Next:" preview under the hero so the user can
             // see exactly what their billing schedule means without
-            // opening the date picker.
+            // opening the date picker. On a short sheet at large text
+            // the preview used to wrap to three tall lines and push
+            // the name field under the save button.
             Text(nextPreviewText)
-                .font(.caption)
+                .font(isShortSheet && dynamicTypeSize.isAccessibilitySize ? .caption2 : .caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.8)
+                .lineLimit(isShortSheet && dynamicTypeSize.isAccessibilitySize ? 2 : 3)
+                .minimumScaleFactor(isShortSheet && dynamicTypeSize.isAccessibilitySize ? 0.4 : 0.8)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Theme.Spacing.xl)
         }
@@ -292,16 +304,16 @@ struct AddSubscriptionView: View {
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
                 .opacity(0.001)
-                .frame(maxWidth: .infinity, minHeight: 80)
+                .frame(maxWidth: .infinity, minHeight: isShortSheet ? 56 : 80)
                 .allowsHitTesting(false)
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(expenseViewModel.selectedCurrency.symbol)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.system(size: heroSymbolSize, weight: .bold, design: .rounded))
                     .foregroundColor(.appPrimary)
 
                 Text(displayAmount)
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .font(.system(size: heroAmountSize, weight: .bold, design: .rounded))
                     .foregroundColor(displayAmount == "0" ? .primary.opacity(0.25) : .primary)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -309,7 +321,7 @@ struct AddSubscriptionView: View {
                     .contentTransition(.numericText())
 
                 Text(expenseViewModel.selectedCurrency.symbol)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.system(size: heroSymbolSize, weight: .bold, design: .rounded))
                     .foregroundColor(.clear)
                     .accessibilityHidden(true)
             }
@@ -353,7 +365,7 @@ struct AddSubscriptionView: View {
             .focused($focusedField, equals: .name)
             .submitLabel(.next)
             .padding(.horizontal, Theme.Spacing.xl)
-            .padding(.vertical, Theme.Spacing.lg)
+            .padding(.vertical, isShortSheet ? Theme.Spacing.md : Theme.Spacing.lg)
             .fieldCard(isFocused: focusedField == .name)
             .contentShape(Rectangle())
             .onTapGesture { focusedField = .name }
@@ -363,6 +375,12 @@ struct AddSubscriptionView: View {
 
     private var categoryCellWidth: CGFloat {
         dynamicTypeSize.isAccessibilitySize ? 120 : 70
+    }
+
+    /// Short accessibility sheets cannot fit the full category circle
+    /// above the save button, which sliced the icons and hid the names.
+    private var categoryIconSide: CGFloat {
+        isShortSheet && dynamicTypeSize.isAccessibilitySize ? 44 : 56
     }
 
     private var smartCategoryRow: some View {
@@ -460,7 +478,7 @@ struct AddSubscriptionView: View {
                 ZStack {
                     Circle()
                         .fill(Color.forCategory(category.color).opacity(isSelected ? 0.30 : 0.18))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                     Image(systemName: category.icon)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Color.forCategory(category.color))
@@ -495,7 +513,7 @@ struct AddSubscriptionView: View {
                 ZStack {
                     Circle()
                         .fill(Color.forCategory(category.colorName).opacity(isSelected ? 0.30 : 0.18))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                     Image(systemName: category.icon)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Color.forCategory(category.colorName))
@@ -528,7 +546,7 @@ struct AddSubscriptionView: View {
                 ZStack {
                     Circle()
                         .fill(Color.appPrimary.opacity(0.10))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                         .overlay(
                             Circle().stroke(Color.appPrimary.opacity(0.25),
                                             style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
@@ -675,11 +693,13 @@ struct AddSubscriptionView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Text(isCustom ? pickChipDateString(startDate) : "Pick a date")
                     .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .bold))
             }
             .foregroundColor(isCustom ? .white : .primary)
-            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.horizontal, isShortSheet ? Theme.Spacing.md : Theme.Spacing.lg)
             .padding(.vertical, Theme.Spacing.sm + 2)
             .background(
                 Capsule().fill(isCustom ? Color.appPrimary : Color.primary.opacity(0.06))
