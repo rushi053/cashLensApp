@@ -29,12 +29,12 @@ struct EmptyStatePanel<Action: View>: View {
                 .symbolEffect(.bounce, options: .nonRepeating, value: appeared)
                 .padding(.bottom, Theme.Spacing.lg)
 
-            Text(title)
+            WordSafeText(title)
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
                 // Long titles such as "No Subscriptions Yet" hyphenated
-                // mid-word at the largest text size. Scale the title
-                // so the words stay whole.
+                // mid-word at the largest text size. Keep each word
+                // whole, and scale the title if a word still cannot fit.
                 .lineLimit(3)
                 .minimumScaleFactor(0.4)
                 .padding(.bottom, Theme.Spacing.sm)

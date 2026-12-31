@@ -28,6 +28,11 @@ struct AddSubscriptionView: View {
     /// category names and the start date stay above the save button.
     @State private var sheetHeight: CGFloat = 0
     private var isShortSheet: Bool { sheetHeight > 0 && sheetHeight < 740 }
+    /// Short phones at accessibility sizes still hid the start date
+    /// under the save button after the first tightening pass.
+    private var tightAccessibilitySheet: Bool {
+        isShortSheet && dynamicTypeSize.isAccessibilitySize
+    }
     /// Short sheets also drop the hero a step so the date row is not
     /// pushed under the save button. Accessibility sizes keep a
     /// slightly larger figure so the amount stays easy to read.
@@ -230,11 +235,11 @@ struct AddSubscriptionView: View {
             // the preview used to wrap to three tall lines and push
             // the name field under the save button.
             Text(nextPreviewText)
-                .font(isShortSheet && dynamicTypeSize.isAccessibilitySize ? .caption2 : .caption)
+                .font(tightAccessibilitySheet ? .system(size: 13) : .caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(isShortSheet && dynamicTypeSize.isAccessibilitySize ? 2 : 3)
-                .minimumScaleFactor(isShortSheet && dynamicTypeSize.isAccessibilitySize ? 0.4 : 0.8)
+                .lineLimit(tightAccessibilitySheet ? 1 : 3)
+                .minimumScaleFactor(tightAccessibilitySheet ? 0.6 : 0.8)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Theme.Spacing.xl)
         }
@@ -304,7 +309,7 @@ struct AddSubscriptionView: View {
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
                 .opacity(0.001)
-                .frame(maxWidth: .infinity, minHeight: isShortSheet ? 56 : 80)
+                .frame(maxWidth: .infinity, minHeight: tightAccessibilitySheet ? 44 : (isShortSheet ? 56 : 80))
                 .allowsHitTesting(false)
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -387,7 +392,7 @@ struct AddSubscriptionView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             HStack {
                 Text("Category")
-                    .font(.caption.weight(.semibold))
+                    .font(tightAccessibilitySheet ? .system(size: 12, weight: .semibold) : .caption.weight(.semibold))
                     .foregroundColor(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.6)
@@ -633,7 +638,7 @@ struct AddSubscriptionView: View {
     private var inlineDateField: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Text("Start Date")
-                .font(.caption.weight(.semibold))
+                .font(tightAccessibilitySheet ? .system(size: 12, weight: .semibold) : .caption.weight(.semibold))
                 .foregroundColor(.secondary)
                 .textCase(.uppercase)
                 .tracking(0.6)
