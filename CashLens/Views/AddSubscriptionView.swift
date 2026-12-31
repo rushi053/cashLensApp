@@ -20,6 +20,7 @@ import SwiftUI
 /// - **Reminder** lives inside More options instead of Receipt.
 struct AddSubscriptionView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject var expenseViewModel: ExpenseViewModel
     @EnvironmentObject var categoryViewModel: CategoryViewModel
     @ObservedObject var subscriptionViewModel: SubscriptionViewModel
@@ -220,7 +221,9 @@ struct AddSubscriptionView: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(3)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Theme.Spacing.xl)
         }
         .frame(maxWidth: .infinity)
@@ -358,6 +361,10 @@ struct AddSubscriptionView: View {
 
     // MARK: - Smart category row (twin of AddExpense)
 
+    private var categoryCellWidth: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? 120 : 70
+    }
+
     private var smartCategoryRow: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             HStack {
@@ -389,12 +396,12 @@ struct AddSubscriptionView: View {
                     ForEach(sortedCategoryEntries) { entry in
                         switch entry {
                         case .defaultCat(let category):
-                            categoryGridCell(category).frame(width: 70)
+                            categoryGridCell(category).frame(width: categoryCellWidth)
                         case .customCat(let category):
-                            customCategoryGridCell(category).frame(width: 70)
+                            customCategoryGridCell(category).frame(width: categoryCellWidth)
                         }
                     }
-                    browseCategoriesTile.frame(width: 70)
+                    browseCategoriesTile.frame(width: categoryCellWidth)
                 }
                 .padding(.horizontal, 2)
                 .padding(.vertical, Theme.Spacing.xs)
