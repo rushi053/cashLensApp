@@ -97,7 +97,7 @@ struct SettingsRow<Trailing: View>: View {
 
     private func titleColumn(lineLimit: Int?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
+            WordSafeText(title)
                 .foregroundColor(.primary)
                 // Narrow regular columns (Duo half-open ≈ 350pt) wrapped
                 // "Default Time Frame" / "Theme & Appearance" onto two

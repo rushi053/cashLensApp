@@ -409,6 +409,39 @@ final class CashLensUITests: XCTestCase {
         )
     }
 
+    /// At the largest text size, a one-word settings title such as
+    /// "Subscriptions" used to hyphenate into "Subscrip- / tions".
+    /// The title must stay on one line.
+    @MainActor
+    func testSettingsSubscriptionTitleStaysWholeAtLargeText() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
+        ]
+        app.launch()
+
+        let you = app.tabBars.buttons["You"]
+        XCTAssertTrue(you.waitForExistence(timeout: 12), "Tab shell did not appear")
+        you.tap()
+
+        let title = app.staticTexts["Subscriptions"].firstMatch
+        for _ in 0..<8 where !title.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(title.waitForExistence(timeout: 4), "Subscriptions settings row missing")
+
+        let line = UIFont.preferredFont(forTextStyle: .body).lineHeight
+        XCTAssertLessThan(
+            title.frame.height,
+            line * 1.6,
+            "Subscriptions settings title broke across lines"
+        )
+    }
+
     @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {
