@@ -64,6 +64,42 @@ final class CashLensUITests: XCTestCase {
         XCTAssertFalse(capabilityCopy.label.localizedCaseInsensitiveContains("budget"), "Capability page still mentions a budget")
     }
 
+    /// On a short phone the decimal pad covers the optional title.
+    /// Focusing the amount must bring the title above Save Expense
+    /// without scrolling the amount field off the top.
+    @MainActor
+    func testOnboardingFirstExpenseKeepsAmountAndTitleVisible() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "NO",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES"
+        ]
+        app.launch()
+
+        let continueButton = app.buttons["Continue"].firstMatch
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 12), "Onboarding did not appear")
+        continueButton.tap() // Welcome → Privacy
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 4))
+        continueButton.tap() // Privacy → Capability
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 4))
+        continueButton.tap() // Capability → First expense
+
+        let amountField = app.textFields["0"].firstMatch
+        XCTAssertTrue(amountField.waitForExistence(timeout: 6), "Onboarding amount field missing")
+        // The page focuses the amount on appear, which raises the pad.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) {
+            amountField.tap()
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4), "Amount field did not take the decimal pad")
+
+        // Give the short-phone scroll a moment to settle.
+        let titleField = app.textFields["e.g. Coffee"].firstMatch
+        XCTAssertTrue(titleField.waitForExistence(timeout: 4), "Onboarding title field missing")
+        XCTAssertTrue(amountField.isHittable, "Amount field scrolled off screen when the keyboard appeared")
+        XCTAssertTrue(titleField.isHittable, "Title field stayed hidden behind the keyboard or Save Expense")
+    }
+
     /// Today recomputes its month total from the expenses publisher.
     /// The first save must update that total immediately — not leave
     /// the screen at $0 until the next launch or the next save.

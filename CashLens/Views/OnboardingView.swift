@@ -234,18 +234,22 @@ struct OnboardingView: View {
 
                         hero(for: step)
 
-                        pageCopy(for: step)
+                        // The keyboard leaves too little room for the
+                        // intro sentence and the form together. Hide
+                        // the sentence while typing so it is not sliced
+                        // under the progress bar.
+                        if !(step == .firstExpense && focusedField != nil) {
+                            pageCopy(for: step)
+                        }
 
                         inlineControl(for: step)
 
                         Spacer(minLength: 0)
 
-                        // A short tail so scrolling the title to the
-                        // bottom of the page leaves it just above Save
-                        // Expense, without pushing the amount off screen.
+                        // Small tail under the title so the field is
+                        // not flush with Save Expense after the scroll.
                         Color.clear
                             .frame(height: step == .firstExpense && focusedField != nil ? 8 : 0)
-                            .id("onboardingFirstExpenseBottom")
                     }
                     // Regular width (iPad, Duo inner display): a centred form-width
                     // column so the first-expense form and the currency control
@@ -264,7 +268,11 @@ struct OnboardingView: View {
                     guard step == .firstExpense, field != nil else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                         withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo("onboardingFirstExpenseBottom", anchor: .bottom)
+                            // Align the title with the bottom of the
+                            // visible page. Scrolling a tail past the
+                            // title pushed the amount field off the
+                            // top on short phones.
+                            proxy.scrollTo("onboardingFirstExpenseTitle", anchor: .bottom)
                         }
                     }
                 }
