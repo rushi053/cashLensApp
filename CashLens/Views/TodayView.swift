@@ -999,7 +999,10 @@ struct TodayView: View {
                         // Scale it into the card instead of widening Today.
                         // At those sizes the amount also sits under the
                         // floating add button, which covered the last digit.
-                        .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 56 : 0)
+                        // 56pt still left the final digit under the button
+                        // on a short phone, so reserve the button's full
+                        // trailing footprint.
+                        .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 88 : 0)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentTransition(.numericText())
                         .moneyAnimation(amount: v.spent, currency: viewModel.selectedCurrency)
