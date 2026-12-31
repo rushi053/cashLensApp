@@ -1105,7 +1105,9 @@ struct ProfileView: View {
             SettingsRow(
                 icon: "rectangle.split.2x1",
                 title: "Size classes",
-                subtitle: "\(sizeClassName(horizontalSizeClass)) width · \(sizeClassName(verticalSizeClass)) height · \(Int(largeScreenMeasuredWidth))pt measured",
+                subtitle: largeScreenMeasuredWidth > 0
+                    ? "\(sizeClassName(horizontalSizeClass)) width · \(sizeClassName(verticalSizeClass)) height · \(Int(largeScreenMeasuredWidth))pt measured"
+                    : "\(sizeClassName(horizontalSizeClass)) width · \(sizeClassName(verticalSizeClass)) height",
                 showsChevron: false,
                 style: .bare
             )
