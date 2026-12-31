@@ -1979,7 +1979,8 @@ struct TodayView: View {
                 Text(insight.detail)
                     .font(.footnote)
                     .foregroundColor(.secondary)
-                    .lineLimit(3)
+                    // Three lines cut the sentence off at large text.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 6 : 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
