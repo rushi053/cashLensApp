@@ -47,6 +47,7 @@ enum PaywallContext {
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Compact height (iPhone landscape, short windows): the header
     /// goes horizontal (glyph beside the title) and the CTA leaves the
     /// scroll to sit in a pinned bottom bar, so the purchase button is
@@ -458,11 +459,18 @@ struct PaywallView: View {
                 Text(title)
                     .font(Theme.Typography.rowTitle)
                     .foregroundColor(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    // fixedSize let long words hyphenate mid-word at
+                    // accessibility sizes ("over-spending" broke as
+                    // "over- / spend / ing"). Scale the line instead.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : nil)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
+                    .fixedSize(horizontal: false, vertical: !dynamicTypeSize.isAccessibilitySize)
                 Text(subtitle)
                     .font(Theme.Typography.caption)
                     .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 5 : nil)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
+                    .fixedSize(horizontal: false, vertical: !dynamicTypeSize.isAccessibilitySize)
             }
 
             Spacer(minLength: 8)
