@@ -469,7 +469,7 @@ struct AddExpenseView: View {
                 .disabled(templateNameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Saved templates appear above the form for one-tap reuse.")
+            Text("Saved templates appear in the Templates button at the top of this screen.")
         }
         // MARK: Receipt Scanner — sheets, covers, and pipeline hooks
         //
@@ -560,7 +560,7 @@ struct AddExpenseView: View {
         .alert("About Templates", isPresented: $showingTemplatesInfo) {
             Button("Got it", role: .cancel) { }
         } message: {
-            Text("Templates are saved presets for expenses you log often — like 'Morning coffee · $4 · Food'.\n\n• Tap a chip to fill the form (your typed values are kept).\n• Long-press to remove a chip.\n• Use the 'Save preset' button at the top of this screen to save the current entry as a new template.")
+            Text("Templates are saved presets for expenses you log often — like 'Morning coffee · $4 · Food'.\n\n• Open Templates at the top of this screen and tap one to fill the form (your typed values are kept).\n• Long-press a template to remove it.\n• Use the Save preset button at the top of this screen to save the current entry as a new template.")
         }
         .alert(
             "Delete template?",

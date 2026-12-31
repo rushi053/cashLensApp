@@ -57,6 +57,10 @@ final class CashLensUITests: XCTestCase {
             app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "budget")).firstMatch.exists,
             "Capability preview still mentions a budget"
         )
+        XCTAssertFalse(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "daily verdict")).firstMatch.exists,
+            "Capability page still promises a daily verdict the free Today screen does not show"
+        )
     }
 
     @MainActor

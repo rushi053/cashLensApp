@@ -687,7 +687,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable, Hashable {
         case .privacy:
             return "Everything stays on this device. We can’t see your spending — and neither can anyone else."
         case .capability:
-            return "A calm daily verdict, patterns you can plan around — and logging fast enough to actually stick."
+            return "See what you’ve spent this month, patterns you can plan around — and logging fast enough to actually stick."
         case .firstExpense:
             return "Takes five seconds — that’s the whole point."
         case .finish:
