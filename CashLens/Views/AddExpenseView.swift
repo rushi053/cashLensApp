@@ -4,6 +4,7 @@ import PhotosUI
 struct AddExpenseView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Held as a plain reference so `@Published` bursts on `expenses` /
     /// totals do not rebuild this form. Body only reads `currencySymbol`
     /// and `tagStats` (passed as values); CRUD still goes through here.
@@ -992,6 +993,13 @@ struct AddExpenseView: View {
     // ~100pt single row — the user can flick to see more, and the
     // most-used ones are always within the first viewport.
 
+    /// 70pt fits the default category names. At accessibility sizes
+    /// those names scaled up and clipped inside the cell, so the cell
+    /// grows with the text.
+    private var categoryCellWidth: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? 120 : 70
+    }
+
     private var smartCategoryRow: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             HStack {
@@ -1024,12 +1032,12 @@ struct AddExpenseView: View {
                         ForEach(categoryEntries) { entry in
                             switch entry {
                             case .defaultCat(let category):
-                                categoryGridCell(category).frame(width: 70).id(entry.id)
+                                categoryGridCell(category).frame(width: categoryCellWidth).id(entry.id)
                             case .customCat(let category):
-                                customCategoryGridCell(category).frame(width: 70).id(entry.id)
+                                customCategoryGridCell(category).frame(width: categoryCellWidth).id(entry.id)
                             }
                         }
-                        browseCategoriesTile.frame(width: 70)
+                        browseCategoriesTile.frame(width: categoryCellWidth)
                     }
                     .padding(.horizontal, 2)
                     .padding(.vertical, Theme.Spacing.xs)
