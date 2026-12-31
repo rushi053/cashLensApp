@@ -52,15 +52,17 @@ final class CashLensUITests: XCTestCase {
 
         let preview = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "spent this month")).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 6), "Capability preview did not show the free month-spend line")
-        XCTAssertFalse(app.staticTexts["ON TRACK"].exists, "Capability preview still shows a budget verdict")
-        XCTAssertFalse(
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "budget")).firstMatch.exists,
-            "Capability preview still mentions a budget"
-        )
-        XCTAssertFalse(
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "daily verdict")).firstMatch.exists,
-            "Capability page still promises a daily verdict the free Today screen does not show"
-        )
+        // Scope these checks to the preview. Onboarding sits above Today,
+        // and a store that already has a budget can still expose "ON TRACK"
+        // from the screen underneath.
+        let previewLabel = preview.label
+        XCTAssertFalse(previewLabel.localizedCaseInsensitiveContains("ON TRACK"), "Capability preview still shows a budget verdict")
+        XCTAssertFalse(previewLabel.localizedCaseInsensitiveContains("budget"), "Capability preview still mentions a budget")
+        let capabilityCopy = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "patterns you can plan around")).firstMatch
+        XCTAssertTrue(capabilityCopy.waitForExistence(timeout: 4), "Capability page copy did not appear")
+        XCTAssertFalse(capabilityCopy.label.localizedCaseInsensitiveContains("daily verdict"), "Capability page still promises a daily verdict the free Today screen does not show")
+        XCTAssertFalse(capabilityCopy.label.localizedCaseInsensitiveContains("budget"), "Capability page still mentions a budget")
+    }
     }
 
     @MainActor
