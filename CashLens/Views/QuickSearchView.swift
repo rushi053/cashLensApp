@@ -705,30 +705,13 @@ struct QuickSearchView: View {
             VStack(alignment: .leading, spacing: 3) {
                 highlightedTitle(expense.title, query: query)
 
-                HStack(spacing: 6) {
-                    Text(categoryName(for: expense))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .layoutPriority(0)
-
-                    Text("·")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    Text(expense.date, format: .dateTime.month(.abbreviated).day().year())
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .layoutPriority(1)
-
-                    if let tags = expense.tags, !tags.isEmpty {
-                        Text("·")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TagChip(tags[0], style: .inline)
-                    }
+                // The date stays on one line. On a narrow phone a tag
+                // beside a long category name squeezed both into
+                // "Educ…" and "#t…". Drop the tag before cutting the
+                // category, so the row still says what the expense was.
+                ViewThatFits(in: .horizontal) {
+                    searchMetadata(expense, includeTag: true)
+                    searchMetadata(expense, includeTag: false)
                 }
             }
 
@@ -744,6 +727,34 @@ struct QuickSearchView: View {
         .padding(.horizontal, Theme.Spacing.md + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private func searchMetadata(_ expense: Expense, includeTag: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(categoryName(for: expense))
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .layoutPriority(1)
+
+            Text("·")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Text(expense.date, format: .dateTime.month(.abbreviated).day().year())
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(2)
+
+            if includeTag, let tags = expense.tags, !tags.isEmpty {
+                Text("·")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                TagChip(tags[0], style: .inline)
+            }
+        }
     }
 
     /// Renders the expense title with the matched substring tinted in
