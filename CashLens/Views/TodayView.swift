@@ -686,6 +686,9 @@ struct TodayView: View {
                     .font(.caption2.weight(.semibold))
                     .tracking(0.6)
                     .foregroundColor(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.55)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // Hero amount. 28pt rounded bold is big enough to dominate
@@ -711,8 +714,9 @@ struct TodayView: View {
             Text(supporting)
                 .font(.caption)
                 .foregroundColor(isEmpty ? .secondary : .secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
