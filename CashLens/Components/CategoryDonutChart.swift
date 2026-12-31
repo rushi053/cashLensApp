@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct CategoryDonutChart: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     struct Slice: Identifiable {
         let id: String
         let title: String
@@ -93,7 +94,10 @@ struct CategoryDonutChart: View {
                         .fontWeight(.bold)
                         .foregroundColor(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        // The hole stays the same size while the total
+                        // grows with Dynamic Type. Scale further at
+                        // accessibility sizes so "$3,892.78" stays whole.
+                        .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.35 : 0.6)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                 }
@@ -108,7 +112,12 @@ struct CategoryDonutChart: View {
                 .sorted { $0.amount > $1.amount }
                 .prefix(6)
             
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            LazyVGrid(
+                columns: dynamicTypeSize.isAccessibilitySize
+                    ? [GridItem(.flexible())]
+                    : [GridItem(.flexible()), GridItem(.flexible())],
+                spacing: 10
+            ) {
                 ForEach(Array(top), id: \.id) { slice in
                     Button {
                         HapticManager.shared.selectionChanged()
@@ -122,11 +131,12 @@ struct CategoryDonutChart: View {
                             Text(slice.title)
                                 .font(.caption)
                                 .foregroundColor(.primary)
-                                .lineLimit(1)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                                 // "Transportation" in a two-up legend on
                                 // the Duo outer display: shrink a little
                                 // before resorting to "Transportati…".
                                 .minimumScaleFactor(0.8)
+                                .fixedSize(horizontal: false, vertical: true)
                             
                             Spacer(minLength: 0)
                             

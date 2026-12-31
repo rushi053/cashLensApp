@@ -142,6 +142,7 @@ struct TodayView: View {
     /// `TodayView+LargeScreen.swift` replaces the single column. The
     /// compact branch below is the unchanged iPhone layout.
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Measured content width for the one-vs-two-column decision on
     /// regular width. Never read on compact width.
     @State var largeScreenMeasuredWidth: CGFloat = 0
@@ -569,19 +570,40 @@ struct TodayView: View {
     // in the morning, while month-so-far is always meaningful.
     // The user's choice persists across launches via UserDefaults
     // so the cards always come back to their preferred lens.
+    @ViewBuilder
     private var summarySection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            HStack {
-                Text("Summary")
-                    .font(Theme.Typography.sectionTitle)
-                    .foregroundColor(.primary)
-                Spacer()
-                summaryPeriodPicker
+            // ViewThatFits reports the one-line ideal width when the
+            // scroll view asks for an unspecified size. At accessibility
+            // sizes that ideal width is wider than the phone, and the
+            // whole Today column shifts sideways. Stack explicitly.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Text("Summary")
+                        .font(Theme.Typography.sectionTitle)
+                        .foregroundColor(.primary)
+                    summaryPeriodPicker
+                }
+            } else {
+                HStack {
+                    Text("Summary")
+                        .font(Theme.Typography.sectionTitle)
+                        .foregroundColor(.primary)
+                    Spacer()
+                    summaryPeriodPicker
+                }
             }
 
-            HStack(spacing: Theme.Spacing.md) {
-                totalSpentCard
-                topCategoryCard
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: Theme.Spacing.md) {
+                    totalSpentCard
+                    topCategoryCard
+                }
+            } else {
+                HStack(spacing: Theme.Spacing.md) {
+                    totalSpentCard
+                    topCategoryCard
+                }
             }
         }
     }
@@ -611,6 +633,8 @@ struct TodayView: View {
             }
             .font(Theme.Typography.caption.weight(.medium))
             .foregroundColor(.appPrimary)
+            .lineLimit(1)
+            .fixedSize()
         }
     }
 
@@ -779,39 +803,67 @@ struct TodayView: View {
     /// Lives outside the card to match the Recent / Upcoming pattern —
     /// the screen-wide rule is: section title above the card, never
     /// inside it.
+    @ViewBuilder
     private var budgetsSectionHeader: some View {
-        HStack {
-            Text(budgetSnapshots.isEmpty ? "This Month" : "Budgets")
-                .font(Theme.Typography.sectionTitle)
-                .foregroundColor(.primary)
-            Spacer()
-            // One header chrome, two labels. With budgets configured
-            // we offer `Manage →` (open the list). Without any, we
-            // offer `+ Set →` (same destination, but the leading
-            // glyph + verb sells the create action). Lives in the
-            // header — not the card body — so the no-budget hero
-            // doesn't have to make room for a CTA chip.
-            Button(action: {
-                HapticManager.shared.lightTap()
-                showingBudgetList = true
-            }) {
-                HStack(spacing: 3) {
-                    if budgetSnapshots.isEmpty {
-                        Image(systemName: "plus")
-                            .font(.caption2.weight(.bold))
-                        Text("Set Budget")
-                    } else {
-                        Text("Manage")
-                    }
-                    Image(systemName: "arrow.right")
-                        .font(.caption2.weight(.semibold))
-                }
-                .font(Theme.Typography.caption.weight(.medium))
-                .foregroundColor(.appPrimary)
+        // "This Month" and "Set Budget" cannot share one line at
+        // accessibility sizes on a narrow phone. Stack them instead
+        // of hyphenating the button into "Bud-get". An explicit
+        // stack also keeps the scroll view from adopting the
+        // one-line ideal width.
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                budgetsHeaderTitle
+                budgetsHeaderButton
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(budgetSnapshots.isEmpty ? "Set a budget" : "Manage budgets")
+        } else {
+            budgetsHeaderRow
         }
+    }
+
+    private var budgetsHeaderRow: some View {
+        HStack {
+            budgetsHeaderTitle
+            Spacer()
+            budgetsHeaderButton
+        }
+    }
+
+    private var budgetsHeaderTitle: some View {
+        Text(budgetSnapshots.isEmpty ? "This Month" : "Budgets")
+            .font(Theme.Typography.sectionTitle)
+            .foregroundColor(.primary)
+            .lineLimit(1)
+    }
+
+    private var budgetsHeaderButton: some View {
+        // One header chrome, two labels. With budgets configured
+        // we offer `Manage →` (open the list). Without any, we
+        // offer `+ Set →` (same destination, but the leading
+        // glyph + verb sells the create action). Lives in the
+        // header — not the card body — so the no-budget hero
+        // doesn't have to make room for a CTA chip.
+        Button(action: {
+            HapticManager.shared.lightTap()
+            showingBudgetList = true
+        }) {
+            HStack(spacing: 3) {
+                if budgetSnapshots.isEmpty {
+                    Image(systemName: "plus")
+                        .font(.caption2.weight(.bold))
+                    Text("Set Budget")
+                } else {
+                    Text("Manage")
+                }
+                Image(systemName: "arrow.right")
+                    .font(.caption2.weight(.semibold))
+            }
+            .font(Theme.Typography.caption.weight(.medium))
+            .foregroundColor(.appPrimary)
+            .lineLimit(1)
+            .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(budgetSnapshots.isEmpty ? "Set a budget" : "Manage budgets")
     }
 
     /// Shown when the user has no expenses yet.
@@ -941,13 +993,23 @@ struct TodayView: View {
                         .monospacedDigit()
                         .foregroundColor(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .minimumScaleFactor(0.45)
+                        // The capped hero size still draws a long total
+                        // wider than the card at accessibility sizes.
+                        // Scale it into the card instead of widening Today.
+                        // At those sizes the amount also sits under the
+                        // floating add button, which covered the last digit.
+                        .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 56 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentTransition(.numericText())
                         .moneyAnimation(amount: v.spent, currency: viewModel.selectedCurrency)
 
                     Text(v.secondaryLine(formattedAmount: viewModel.formattedAmount))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
+                        // One line of accessibility text is wider than
+                        // the card. Wrap instead of widening Today.
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -980,6 +1042,7 @@ struct TodayView: View {
                         .font(.system(size: 12, weight: .semibold))
                     Text(projection)
                         .font(.footnote.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundColor(chipTint)
                 .padding(.horizontal, Theme.Spacing.md)
@@ -1268,6 +1331,7 @@ struct TodayView: View {
                         .font(.system(size: 12, weight: .semibold))
                     Text(projection)
                         .font(.footnote.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundColor(worst.tint)
                 .padding(.horizontal, Theme.Spacing.md)
@@ -1434,19 +1498,30 @@ struct TodayView: View {
     // read "am I OK?" → next question is "what's about to change?"
     // The week strip then answers "what's the recent shape?" and
     // Recent answers "did I log that?". One question per block.
+    @ViewBuilder
     private func upcomingBillsSection(_ bills: [UpcomingBill]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             // Narrow columns (Duo half-open right pane) drop "Upcoming"
             // before anything wraps, then stack the total under the title.
-            ViewThatFits(in: .horizontal) {
-                upcomingHeaderRow(title: "Upcoming Subscriptions", bills: bills)
-                upcomingHeaderRow(title: "Subscriptions", bills: bills)
+            if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     sectionHeaderTitle("Subscriptions")
-                    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         upcomingHeaderAmount(bills: bills)
-                        Spacer(minLength: Theme.Spacing.sm)
                         upcomingManageButton
+                    }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    upcomingHeaderRow(title: "Upcoming Subscriptions", bills: bills)
+                    upcomingHeaderRow(title: "Subscriptions", bills: bills)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        sectionHeaderTitle("Subscriptions")
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                            upcomingHeaderAmount(bills: bills)
+                            Spacer(minLength: Theme.Spacing.sm)
+                            upcomingManageButton
+                        }
                     }
                 }
             }
@@ -1581,6 +1656,7 @@ struct TodayView: View {
     // Horizontal sparkline-by-day. Tinted by each day's dominant
     // category so you don't just see "spent more on Wednesday" —
     // you see "spent more on Wednesday, and it was mostly Food."
+    @ViewBuilder
     private var weekStripSection: some View {
         // Outside-the-card title pattern, same as Recent / Upcoming.
         // The card body below holds only the chart, no internal
@@ -1589,18 +1665,31 @@ struct TodayView: View {
             // Narrow columns (Duo half-open right pane) first shrink the
             // streak chip to its flame + count, then move the total and
             // link under the title. Nothing in the row ever wraps.
-            ViewThatFits(in: .horizontal) {
-                weekStripHeaderRow(compactStreak: false)
-                weekStripHeaderRow(compactStreak: true)
+            if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
                         sectionHeaderTitle(weekStripHeaderTitle)
                         weekStripStreakChip(compact: true)
                     }
-                    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         weekStripHeaderAmountLabel
-                        Spacer(minLength: Theme.Spacing.sm)
                         weekStripInsightsButton
+                    }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    weekStripHeaderRow(compactStreak: false)
+                    weekStripHeaderRow(compactStreak: true)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                            sectionHeaderTitle(weekStripHeaderTitle)
+                            weekStripStreakChip(compact: true)
+                        }
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                            weekStripHeaderAmountLabel
+                            Spacer(minLength: Theme.Spacing.sm)
+                            weekStripInsightsButton
+                        }
                     }
                 }
             }
@@ -1769,26 +1858,45 @@ struct TodayView: View {
     // Verification, not browsing. The user uses this row to remember
     // "wait, did I log that?" or "did I get the amount right on that
     // last entry?" — anything more belongs in Activity.
+    private var recentSectionTitle: some View {
+        Text("Recent")
+            .font(Theme.Typography.sectionTitle)
+            .foregroundColor(.primary)
+    }
+
+    private var recentSeeAllButton: some View {
+        Button(action: {
+            HapticManager.shared.lightTap()
+            onSeeAllActivity()
+        }) {
+            HStack(spacing: 2) {
+                Text("See all")
+                Image(systemName: "arrow.right")
+                    .font(.caption2.weight(.semibold))
+            }
+            .font(Theme.Typography.caption.weight(.medium))
+            .foregroundColor(.appPrimary)
+            .lineLimit(1)
+            .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("See all activity")
+    }
+
+    @ViewBuilder
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            HStack {
-                Text("Recent")
-                    .font(Theme.Typography.sectionTitle)
-                    .foregroundColor(.primary)
-                Spacer()
-                Button(action: {
-                    HapticManager.shared.lightTap()
-                    onSeeAllActivity()
-                }) {
-                    HStack(spacing: 2) {
-                        Text("See all")
-                        Image(systemName: "arrow.right")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .font(Theme.Typography.caption.weight(.medium))
-                    .foregroundColor(.appPrimary)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    recentSectionTitle
+                    recentSeeAllButton
                 }
-                .buttonStyle(.plain)
+            } else {
+                HStack {
+                    recentSectionTitle
+                    Spacer()
+                    recentSeeAllButton
+                }
             }
 
             if viewModel.expenses.isEmpty {
@@ -1857,6 +1965,7 @@ struct TodayView: View {
                 Text(insight.headline)
                     .font(Theme.Typography.rowTitle)
                     .foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(insight.detail)
                     .font(.footnote)
                     .foregroundColor(.secondary)

@@ -5,6 +5,7 @@ struct StatisticsView: View {
     @EnvironmentObject var viewModel: ExpenseViewModel
     @EnvironmentObject var categoryViewModel: CategoryViewModel
     @EnvironmentObject var proManager: ProManager
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedTimeFrame: ExpenseViewModel.TimeFrame = .month
     @State private var rangeStartDate = Date()
     @State private var rangeEndDate = Date()
@@ -533,8 +534,11 @@ struct StatisticsView: View {
                         .font(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundColor(.primary)
+                        // "December" between the two chevrons truncated
+                        // at accessibility sizes. Scale the month down
+                        // on one line; wrapping hyphenated it to "De-cember".
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.45 : 0.8)
                         .contentTransition(.identity)
                 }
                 .padding(.horizontal, Theme.Spacing.md)
@@ -1236,6 +1240,9 @@ struct StatisticsView: View {
                     .foregroundColor(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
+                    // Same overlap as Today: at accessibility sizes the
+                    // hero total sits under the floating add button.
+                    .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 56 : 0)
                     .contentTransition(.numericText())
                     // Listen to amount AND currency so a Settings switch
                     // refreshes the hero immediately instead of being held
@@ -2097,23 +2104,62 @@ struct StatisticsView: View {
         .cardSurface(radius: Theme.Radius.chip)
     }
 
+    private func categoryRowIcon(_ categoryData: CategoryExpenseData, isSelected: Bool) -> some View {
+        ZStack {
+            Circle()
+                .fill(categoryData.color.opacity(isSelected ? 0.28 : 0.2))
+                .frame(width: 40, height: 40)
+
+            Image(systemName: categoryData.icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(categoryData.color)
+        }
+    }
+
     /// Renders a single category row. When `isSelected` is true, the row gets a
     /// tinted halo and the others are dimmed by the donut so it feels linked — the
     /// user can tap either the donut slice or the row to focus a category.
+    @ViewBuilder
     private func enhancedCategoryRow(_ categoryData: CategoryExpenseData, isSelected: Bool = false) -> some View {
         let isDimmed = donutSelectedId != nil && !isSelected && selectedCategory == nil
 
-        return VStack(spacing: Theme.Spacing.sm + 2) {
-            HStack(spacing: Theme.Spacing.md) {
-                ZStack {
-                    Circle()
-                        .fill(categoryData.color.opacity(isSelected ? 0.28 : 0.2))
-                        .frame(width: 40, height: 40)
-
-                    Image(systemName: categoryData.icon)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(categoryData.color)
+        VStack(spacing: Theme.Spacing.sm + 2) {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Side-by-side, the name and the amount both truncate
+                // ("Tra…", "$19…") once Dynamic Type is large. Stack them.
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                    HStack(alignment: .top, spacing: Theme.Spacing.md) {
+                        categoryRowIcon(categoryData, isSelected: isSelected)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(categoryData.name)
+                                .font(.subheadline)
+                                .fontWeight(.semibold)
+                                .foregroundColor(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("\(categoryData.count) \(categoryData.count == 1 ? "expense" : "expenses")")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(viewModel.formattedAmount(categoryData.amount))
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        Spacer(minLength: Theme.Spacing.sm)
+                        if selectedCategory == nil && totalExpenses() > 0 {
+                            Text("\(String(format: "%.1f", categoryData.percentage))%")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
+            } else {
+            HStack(spacing: Theme.Spacing.md) {
+                categoryRowIcon(categoryData, isSelected: isSelected)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(categoryData.name)
@@ -2147,6 +2193,7 @@ struct StatisticsView: View {
                             .lineLimit(1)
                     }
                 }
+            }
             }
 
             if selectedCategory == nil && totalExpenses() > 0 {
