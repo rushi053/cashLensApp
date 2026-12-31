@@ -184,6 +184,10 @@ struct AddExpenseView: View {
         case title
         case notes
     }
+    /// Title field frame in screen coordinates. A floating decimal pad
+    /// delivers the dismiss touch to the keyboard window, so the form
+    /// matches that point against this frame and focuses the title.
+    @State private var titleFieldFrame: CGRect = .zero
     
     // Animation states
     // PERF: Removed `animateCircle` / `showForm` / `animateButton` —
@@ -419,6 +423,13 @@ struct AddExpenseView: View {
         }
         .onDisappear {
             flushPendingSheetPublish()
+        }
+        .background {
+            WindowTapProbe { point in
+                // A floating-pad dismiss touch never reaches the title
+                // field. If that touch landed on the title, focus it.
+                focusTitleIfTouchLandedThere(point)
+            }
         }
         .onChange(of: title) { _, _ in
             if !isEditing {
@@ -863,6 +874,19 @@ struct AddExpenseView: View {
         .accessibilityLabel(isRefund ? "Refund mode on. Tap to mark as expense." : "Mark as refund")
     }
 
+    /// iPadOS delivers the tap that dismisses the floating decimal pad
+    /// to the keyboard window, so the title field never receives it.
+    /// If that tap landed on the title, focus the title anyway.
+    private func focusTitleIfTouchLandedThere(_ point: CGPoint) {
+        guard titleFieldFrame != .zero else { return }
+        let hitTarget = titleFieldFrame.insetBy(dx: -8, dy: -12)
+        guard hitTarget.contains(point) else { return }
+        DispatchQueue.main.async {
+            showingKeyboard = true
+            focusedField = .title
+        }
+    }
+
     // MARK: - v3 Compact Title Field
     //
     // No chunky 18pt label — just a placeholder-driven input. Smart
@@ -879,6 +903,11 @@ struct AddExpenseView: View {
                 .padding(.vertical, Theme.Spacing.lg)
                 .fieldCard(isFocused: focusedField == .title)
                 .contentShape(Rectangle())
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { frame in
+                    titleFieldFrame = frame
+                }
                 .onTapGesture {
                     showingKeyboard = true
                     focusedField = .title

@@ -95,12 +95,7 @@ final class CashLensUITests: XCTestCase {
 
         let titleField = app.textFields["What was it for?"].firstMatch
         XCTAssertTrue(titleField.waitForExistence(timeout: 4), "Title field missing")
-        // On iPad the decimal pad can stay up after the amount entry and
-        // swallow the first tap, so the title field never gets focus.
         titleField.tap()
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 2) {
-            titleField.tap()
-        }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Title field did not take keyboard focus")
         titleField.typeText("Today refresh")
 
@@ -120,6 +115,51 @@ final class CashLensUITests: XCTestCase {
             app.staticTexts["0 expenses"].firstMatch.exists,
             "Today still says 0 expenses after the first save"
         )
+    }
+
+    /// On iPad the floating decimal pad dismisses on the first tap
+    /// outside it. That tap must still focus the title field, so the
+    /// user can type the title without tapping twice.
+    @MainActor
+    func testTitleFieldFocusesOnFirstTapAfterAmount() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES"
+        ]
+        app.launch()
+
+        let firstExpense = app.buttons["Log your first expense"].firstMatch
+        if firstExpense.waitForExistence(timeout: 4) {
+            firstExpense.tap()
+        } else {
+            let add = app.buttons["Add expense"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 8), "Add expense control missing")
+            add.tap()
+        }
+
+        XCTAssertTrue(app.staticTexts["Add New"].firstMatch.waitForExistence(timeout: 6), "Add Expense sheet did not appear")
+
+        let amountField = app.textFields.firstMatch
+        XCTAssertTrue(amountField.waitForExistence(timeout: 5), "Amount field missing")
+        amountField.tap()
+        amountField.typeText("9.50")
+
+        let titleField = app.textFields["What was it for?"].firstMatch
+        XCTAssertTrue(titleField.waitForExistence(timeout: 4), "Title field missing")
+        titleField.tap()
+
+        let letterKey = app.keys["q"].firstMatch
+        XCTAssertTrue(letterKey.waitForExistence(timeout: 3), "First tap on the title field did not bring up the text keyboard")
+        if let existing = titleField.value as? String,
+           !existing.isEmpty,
+           existing != "What was it for?" {
+            titleField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
+        }
+        titleField.typeText("One tap title")
+        XCTAssertEqual(titleField.value as? String, "One tap title", "Title field did not accept typing after the first tap")
     }
 
     @MainActor
