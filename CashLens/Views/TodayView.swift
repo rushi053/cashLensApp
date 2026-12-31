@@ -894,7 +894,7 @@ struct TodayView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "calendar")
                                 .font(.system(size: 10, weight: .semibold))
-                            Text("\(daysLeft) days left")
+                            Text(Budget.daysLeftPhrase(daysLeft))
                                 .font(.caption.weight(.medium))
                         }
                         .foregroundColor(.secondary)
@@ -1223,7 +1223,7 @@ struct TodayView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "calendar")
                             .font(.system(size: 10, weight: .semibold))
-                        Text("\(daysLeft) days left")
+                        Text(Budget.daysLeftPhrase(daysLeft))
                             .font(.caption.weight(.medium))
                     }
                     .foregroundColor(.secondary)

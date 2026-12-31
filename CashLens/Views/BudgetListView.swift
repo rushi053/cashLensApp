@@ -769,7 +769,7 @@ private struct BudgetOverviewCard: View {
             paceLabel
         ]
         if progress.daysRemaining > 0 {
-            parts.append("\(progress.daysRemaining) days left")
+            parts.append(Budget.daysLeftPhrase(progress.daysRemaining))
         }
         return parts.joined(separator: ", ")
     }
