@@ -64,6 +64,58 @@ final class CashLensUITests: XCTestCase {
         XCTAssertFalse(capabilityCopy.label.localizedCaseInsensitiveContains("budget"), "Capability page still mentions a budget")
     }
 
+    /// Today recomputes its month total from the expenses publisher.
+    /// The first save must update that total immediately — not leave
+    /// the screen at $0 until the next launch or the next save.
+    @MainActor
+    func testTodayTotalsUpdateAfterFirstExpense() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES"
+        ]
+        app.launch()
+
+        // This check is about the empty-to-first-expense transition.
+        // A store that already has rows cannot prove that path.
+        let firstExpense = app.buttons["Log your first expense"].firstMatch
+        guard firstExpense.waitForExistence(timeout: 12) else {
+            throw XCTSkip("Today already has expenses; first-save refresh needs an empty store")
+        }
+        firstExpense.tap()
+
+        XCTAssertTrue(app.staticTexts["Add New"].firstMatch.waitForExistence(timeout: 6), "Add Expense sheet did not appear")
+
+        let amountField = app.textFields.firstMatch
+        XCTAssertTrue(amountField.waitForExistence(timeout: 5), "Amount field missing")
+        amountField.tap()
+        amountField.typeText("12.50")
+
+        let titleField = app.textFields["What was it for?"].firstMatch
+        XCTAssertTrue(titleField.waitForExistence(timeout: 4), "Title field missing")
+        titleField.tap()
+        titleField.typeText("Today refresh")
+
+        let save = app.buttons["Add Expense"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 4), "Save button missing")
+        save.tap()
+
+        let savedTitle = app.staticTexts["Today refresh"].firstMatch
+        XCTAssertTrue(savedTitle.waitForExistence(timeout: 6), "Saved expense did not appear on Today")
+
+        // Recent can show the new row while the month and summary cards
+        // still read the previous empty snapshot. "1 expense" comes only
+        // from that recomputed summary, so it proves Today caught up.
+        let oneExpense = app.staticTexts["1 expense"].firstMatch
+        XCTAssertTrue(oneExpense.waitForExistence(timeout: 4), "Today totals did not update after the first expense")
+        XCTAssertFalse(
+            app.staticTexts["0 expenses"].firstMatch.exists,
+            "Today still says 0 expenses after the first save"
+        )
+    }
+
     @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {

@@ -227,7 +227,14 @@ struct TodayView: View {
         // the source (`loadExpensesAsync` diff-gates its publish) and any
         // residual double-fire is absorbed by `scheduleRecompute`'s 80ms
         // debounce. Same pattern AllExpensesView uses.
-        .onReceive(viewModel.$expenses) { _ in scheduleRecompute() }
+        //
+        // Use the array the publisher just emitted. `@Published` sends
+        // in `willSet`, so reading `viewModel.expenses` on this tick
+        // can still see the previous list — Today's totals then stay
+        // one save behind (a first expense leaves the month at $0).
+        .onReceive(viewModel.$expenses) { latest in
+            scheduleRecompute(expenses: latest)
+        }
         .onChange(of: viewModel.selectedCurrency) { _, _ in scheduleRecompute() }
         .onChange(of: budgetViewModel.budgetProgress) { _, _ in scheduleRecompute() }
         .onReceive(subscriptionViewModel.$subscriptions) { _ in recomputeUpcomingBills() }
@@ -1868,10 +1875,13 @@ struct TodayView: View {
     // detached task for the O(N) math, single-burst commit on the
     // main actor when done. Debounce is small because Today already
     // benefits from the upstream filter pipeline's debounce.
-    private func scheduleRecompute() {
+    private func scheduleRecompute(expenses publishedExpenses: [Expense]? = nil) {
         recomputeTask?.cancel()
 
-        let expensesSnapshot = viewModel.expenses
+        // Callers other than the expenses publisher read the current
+        // list. The publisher passes the array it just emitted, because
+        // `viewModel.expenses` may not have been updated yet.
+        let expensesSnapshot = publishedExpenses ?? viewModel.expenses
         let currentCurrency = viewModel.selectedCurrency
         // `currentBudgets`, not `activeBudgets`: an ended custom-window
         // budget (a trip that's over) must not keep anchoring Today's
