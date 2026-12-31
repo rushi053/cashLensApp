@@ -159,10 +159,14 @@ struct ExpenseCard: View, Equatable {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
 
-                Text(expense.date, style: .date)
+                // Abbreviated month, same as Search, so a long locale
+                // date ("31 December 2026") stays on one line beside
+                // the title on a narrow phone.
+                Text(expense.date, format: .dateTime.day().month(.abbreviated).year())
                     .font(.caption2)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .layoutPriority(1)
         }
