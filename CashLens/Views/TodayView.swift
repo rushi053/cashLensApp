@@ -416,9 +416,17 @@ struct TodayView: View {
                 Text(greeting)
                     .font(.subheadline)
                     .foregroundColor(.secondary)
+                    // On a short phone at accessibility sizes the wrapped
+                    // greeting and name push "spent this month" under the
+                    // tab bar. Keep each on one line and scale them down
+                    // just enough to stay whole.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : nil)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1)
                 Text(viewModel.userName)
                     .font(Theme.Typography.pageTitle)
                     .foregroundColor(.primary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : nil)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -1016,6 +1024,8 @@ struct TodayView: View {
                         // One line of accessibility text is wider than
                         // the card. Wrap instead of widening Today.
                         .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : nil)
+                        .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.6 : 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
