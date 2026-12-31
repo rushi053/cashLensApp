@@ -1043,7 +1043,7 @@ struct TodayView: View {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "arrow.right.circle.fill")
                         .font(.system(size: 12, weight: .semibold))
-                    Text(projection)
+                    Text(dynamicTypeSize.isAccessibilitySize ? projection.replacingOccurrences(of: " → ", with: " ") : projection)
                         .font(.footnote.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1336,7 +1336,7 @@ struct TodayView: View {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "arrow.right.circle.fill")
                         .font(.system(size: 12, weight: .semibold))
-                    Text(projection)
+                    Text(dynamicTypeSize.isAccessibilitySize ? projection.replacingOccurrences(of: " → ", with: " ") : projection)
                         .font(.footnote.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
                 }
