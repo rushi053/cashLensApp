@@ -374,94 +374,140 @@ struct AllExpensesView: View {
     }
     
     private var quickFiltersRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // "All" and "Subscriptions" are the two filters people
+                // reach for first. At accessibility sizes they no longer
+                // fit beside each other, so wrap just those two and keep
+                // the category chips on a scrolling row. Wrapping every
+                // category made the pinned header taller than the phone.
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                    ChipFlowLayout(spacing: Theme.Spacing.sm + 2, rowSpacing: Theme.Spacing.sm) {
+                        primaryFilterChips
+                    }
+                    .padding(.horizontal, Theme.Spacing.lg)
+                    categoryFilterScroller
+                }
+                .padding(.top, Theme.Spacing.xs + 2)
+                // The pinned header can run out of room on a short
+                // phone. Without this, the category row was squeezed
+                // and its labels dropped back to the default size.
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Theme.Spacing.sm + 2) {
+                        quickFilterChips
+                    }
+                    .padding(.horizontal, Theme.Spacing.lg)
+                    .padding(.top, Theme.Spacing.xs + 2)
+                }
+            }
+        }
+    }
+
+    private var categoryFilterScroller: some View {
+        ScrollView(.horizontal, showsIndicators: true) {
             HStack(spacing: Theme.Spacing.sm + 2) {
-                // "All" is a *true* reset — it also clears the tag and
-                // date-range filters (it used to leave those active
-                // while lighting up as selected, which read as a lie).
-                // Its lit state now means exactly "nothing is filtered".
-                PillChip(
-                    title: "All",
-                    icon: "line.3.horizontal.decrease.circle",
-                    isSelected: !hasActiveFilters,
-                    shape: .rounded
-                ) {
-                    HapticManager.shared.selectionChanged()
-                    withAnimation(Theme.Motion.snappy) {
-                        filterCategory = nil
-                        filterCustomCategoryId = nil
-                        showOnlySubscriptions = false
-                        filterTag = nil
-                        useDateRangeFilter = false
-                        scrollToTop = true
-                    }
-                }
-
-                PillChip(
-                    title: "Subscriptions",
-                    icon: "arrow.triangle.2.circlepath",
-                    isSelected: showOnlySubscriptions,
-                    shape: .rounded
-                ) {
-                    HapticManager.shared.selectionChanged()
-                    withAnimation(Theme.Motion.snappy) {
-                        showOnlySubscriptions.toggle()
-                        scrollToTop = true
-                    }
-                }
-
-                ForEach(viewModel.getAvailableDefaultCategories().filter { $0 != .custom }, id: \.self) { category in
-                    PillChip(
-                        title: category.rawValue,
-                        icon: category.icon,
-                        isSelected: filterCategory == category,
-                        shape: .rounded
-                    ) {
-                        HapticManager.shared.selectionChanged()
-                        withAnimation(Theme.Motion.snappy) {
-                            if filterCategory == category {
-                                filterCategory = nil
-                            } else {
-                                filterCategory = category
-                            }
-                            filterCustomCategoryId = nil
-                            scrollToTop = true
-                        }
-                    }
-                }
-
-                ForEach(categoryViewModel.customCategories) { custom in
-                    PillChip(
-                        title: custom.name,
-                        icon: custom.icon,
-                        isSelected: filterCategory == .custom && filterCustomCategoryId == custom.id,
-                        shape: .rounded
-                    ) {
-                        HapticManager.shared.selectionChanged()
-                        withAnimation(Theme.Motion.snappy) {
-                            if filterCategory == .custom && filterCustomCategoryId == custom.id {
-                                filterCategory = nil
-                                filterCustomCategoryId = nil
-                            } else {
-                                filterCategory = .custom
-                                filterCustomCategoryId = custom.id
-                            }
-                            scrollToTop = true
-                        }
-                    }
-                }
-
-                // Tags chip — only appears when the user has at least
-                // one tag in use. Collapses the entire former tags row
-                // into one menu-backed pill, eliminating an extra
-                // strip of horizontal scrolling at the top of the
-                // screen. For free users it's a paywall entry point;
-                // for Pro users it's a quick switcher.
-                tagsFilterChip
+                categoryFilterChips
             }
             .padding(.horizontal, Theme.Spacing.lg)
-            .padding(.top, Theme.Spacing.xs + 2)
         }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var quickFilterChips: some View {
+        primaryFilterChips
+        categoryFilterChips
+    }
+
+    @ViewBuilder
+    private var primaryFilterChips: some View {
+        // "All" is a *true* reset — it also clears the tag and
+        // date-range filters (it used to leave those active
+        // while lighting up as selected, which read as a lie).
+        // Its lit state now means exactly "nothing is filtered".
+        PillChip(
+            title: "All",
+            icon: "line.3.horizontal.decrease.circle",
+            isSelected: !hasActiveFilters,
+            shape: .rounded
+        ) {
+            HapticManager.shared.selectionChanged()
+            withAnimation(Theme.Motion.snappy) {
+                filterCategory = nil
+                filterCustomCategoryId = nil
+                showOnlySubscriptions = false
+                filterTag = nil
+                useDateRangeFilter = false
+                scrollToTop = true
+            }
+        }
+
+        PillChip(
+            title: "Subscriptions",
+            icon: "arrow.triangle.2.circlepath",
+            isSelected: showOnlySubscriptions,
+            shape: .rounded
+        ) {
+            HapticManager.shared.selectionChanged()
+            withAnimation(Theme.Motion.snappy) {
+                showOnlySubscriptions.toggle()
+                scrollToTop = true
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var categoryFilterChips: some View {
+        ForEach(viewModel.getAvailableDefaultCategories().filter { $0 != .custom }, id: \.self) { category in
+            PillChip(
+                title: category.rawValue,
+                icon: category.icon,
+                isSelected: filterCategory == category,
+                shape: .rounded
+            ) {
+                HapticManager.shared.selectionChanged()
+                withAnimation(Theme.Motion.snappy) {
+                    if filterCategory == category {
+                        filterCategory = nil
+                    } else {
+                        filterCategory = category
+                    }
+                    filterCustomCategoryId = nil
+                    scrollToTop = true
+                }
+            }
+        }
+
+        ForEach(categoryViewModel.customCategories) { custom in
+            PillChip(
+                title: custom.name,
+                icon: custom.icon,
+                isSelected: filterCategory == .custom && filterCustomCategoryId == custom.id,
+                shape: .rounded
+            ) {
+                HapticManager.shared.selectionChanged()
+                withAnimation(Theme.Motion.snappy) {
+                    if filterCategory == .custom && filterCustomCategoryId == custom.id {
+                        filterCategory = nil
+                        filterCustomCategoryId = nil
+                    } else {
+                        filterCategory = .custom
+                        filterCustomCategoryId = custom.id
+                    }
+                    scrollToTop = true
+                }
+            }
+        }
+
+        // Tags chip — only appears when the user has at least
+        // one tag in use. Collapses the entire former tags row
+        // into one menu-backed pill, eliminating an extra
+        // strip of horizontal scrolling at the top of the
+        // screen. For free users it's a paywall entry point;
+        // for Pro users it's a quick switcher.
+        tagsFilterChip
     }
 
     /// Compact replacement for the old always-visible tags row.
@@ -591,9 +637,21 @@ struct AllExpensesView: View {
     /// the month-grid from a buried toolbar icon to a first-class
     /// view mode.
     private var searchAndModeRow: some View {
-        HStack(spacing: Theme.Spacing.sm + 2) {
-            searchFieldButton
-            viewModeToggle
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Side by side, the search label truncated to
+                // "Search expens..." and the list/calendar toggle
+                // crowded the field. Stack them so the full label fits.
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                    searchFieldButton
+                    viewModeToggle
+                }
+            } else {
+                HStack(spacing: Theme.Spacing.sm + 2) {
+                    searchFieldButton
+                    viewModeToggle
+                }
+            }
         }
         .padding(.horizontal, Theme.Spacing.lg)
     }
@@ -610,6 +668,8 @@ struct AllExpensesView: View {
                 Text("Search expenses")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .padding(.vertical, Theme.Spacing.sm + 2)
