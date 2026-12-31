@@ -32,6 +32,11 @@ struct EmptyStatePanel<Action: View>: View {
             Text(title)
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
+                // Long titles such as "No Subscriptions Yet" hyphenated
+                // mid-word at the largest text size. Scale the title
+                // so the words stay whole.
+                .lineLimit(3)
+                .minimumScaleFactor(0.6)
                 .padding(.bottom, Theme.Spacing.sm)
 
             Text(message)
