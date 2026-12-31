@@ -6,10 +6,9 @@ import SwiftUI
 ///
 /// Without a bar there is nothing for the system scroll-edge effect
 /// to attach to, so scrolled content ran straight under the clock and
-/// battery glyphs. This paints a short gradient from the page
-/// background to clear across the top safe area plus a few points,
-/// which is invisible while the page sits at its natural top and
-/// only shows once content scrolls beneath the status bar.
+/// battery glyphs. This paints an opaque band through the status bar
+/// and a short fade below it. The band is invisible while the page
+/// sits at its natural top and only shows once content scrolls up.
 ///
 /// Applied at every width: the iPhone Duo inner display is regular
 /// width but puts the system tab bar on the trailing edge, so its top
@@ -23,18 +22,30 @@ private struct StatusBarScrim: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if enabled {
-                LinearGradient(
-                    stops: [
-                        .init(color: background, location: 0),
-                        .init(color: background.opacity(0.92), location: 0.55),
-                        .init(color: background.opacity(0), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                // The 14pt is the visible part below the safe area; the
-                // gradient stretches up through the status bar.
-                .frame(height: 14)
+                // The overlay is laid out inside the safe area, so a
+                // short fixed height never reached the clock. Read the
+                // real top inset from a reader that ignores the safe
+                // area, then paint an opaque band through the status
+                // bar and a short fade below it.
+                GeometryReader { proxy in
+                    let top = max(proxy.safeAreaInsets.top, 20)
+                    // Stay opaque a few points past the status bar so
+                    // amounts and titles cannot sit under the clock,
+                    // then fade out over the content below.
+                    let solid = top + 6
+                    let fade: CGFloat = 22
+                    LinearGradient(
+                        stops: [
+                            .init(color: background, location: 0),
+                            .init(color: background, location: solid / (solid + fade)),
+                            .init(color: background.opacity(0), location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: solid + fade)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
                 .ignoresSafeArea(edges: .top)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
