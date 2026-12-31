@@ -505,8 +505,9 @@ struct ExpenseCalendarView: View {
             summaryPill(
                 icon: "calendar",
                 value: "\(monthAggregate.activeDays)",
-                label: "Active"
+                label: "Days"
             )
+            .accessibilityLabel("\(monthAggregate.activeDays) days with spending")
         }
     }
 
