@@ -378,7 +378,10 @@ struct TodayView: View {
         }
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.top, Theme.Spacing.lg)
-        .padding(.bottom, Theme.Spacing.scrollBottomClearance)
+        // Accessibility text makes the tab bar taller. The same
+        // extra clearance Activity uses keeps the last Today line,
+        // including "spent this month", from sitting under it.
+        .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? 180 : Theme.Spacing.scrollBottomClearance)
         // Regular width (iPad, Duo inner): centered readable column
         // instead of a screen-wide status card.
         .readableColumn()
