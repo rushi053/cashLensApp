@@ -496,15 +496,16 @@ struct OnboardingView: View {
     }
 
     private var categoryChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.sm) {
-                ForEach(firstExpenseCategories, id: \.self) { category in
-                    categoryChip(category)
-                }
+        // A horizontal scroller clipped "Transportation" on short
+        // phones. Wrap the six first-run categories so every name
+        // stays fully visible without a sideways swipe.
+        ChipFlowLayout(spacing: Theme.Spacing.sm, rowSpacing: Theme.Spacing.sm) {
+            ForEach(firstExpenseCategories, id: \.self) { category in
+                categoryChip(category)
             }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 2)
         }
+        .padding(.horizontal, 2)
+        .padding(.vertical, 2)
     }
 
     private func categoryChip(_ category: Expense.Category) -> some View {
