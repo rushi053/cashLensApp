@@ -188,8 +188,13 @@ final class CashLensUITests: XCTestCase {
         XCTAssertTrue(titleField.waitForExistence(timeout: 4), "Title field missing")
         titleField.tap()
 
+        // The title field autocapitalizes, so the letter keyboard can
+        // expose the key as "q" or "Q". Either one means the text
+        // keyboard replaced the decimal pad.
         let letterKey = app.keys["q"].firstMatch
-        XCTAssertTrue(letterKey.waitForExistence(timeout: 3), "First tap on the title field did not bring up the text keyboard")
+        let shiftedKey = app.keys["Q"].firstMatch
+        let textKeyboard = letterKey.waitForExistence(timeout: 3) || shiftedKey.exists
+        XCTAssertTrue(textKeyboard, "First tap on the title field did not bring up the text keyboard")
         if let existing = titleField.value as? String,
            !existing.isEmpty,
            existing != "What was it for?" {
@@ -442,10 +447,12 @@ final class CashLensUITests: XCTestCase {
         }
         XCTAssertTrue(title.waitForExistence(timeout: 4), "Subscriptions settings row missing")
 
-        let line = UIFont.preferredFont(forTextStyle: .body).lineHeight
+        // The app is launched at Accessibility XXXL, but this runner
+        // still measures UIFont at the simulator's own content size.
+        // A whole "Subscriptions" line stays under 80pt; a wrap does not.
         XCTAssertLessThan(
             title.frame.height,
-            line * 1.6,
+            80,
             "Subscriptions settings title broke across lines"
         )
     }
@@ -471,18 +478,22 @@ final class CashLensUITests: XCTestCase {
         let proTitle = app.staticTexts["CashLens Pro"].firstMatch
         let upgrade = app.staticTexts["Upgrade to Pro"].firstMatch
         if proTitle.waitForExistence(timeout: 4) {
-            let titleLine = UIFont.preferredFont(forTextStyle: .subheadline).lineHeight
+            // Accessibility XXXL can wrap "CashLens Pro" onto two whole
+            // words. A mid-word break grows past two lines. The runner
+            // font is not the app's content size, so use the rendered height.
+            XCTAssertEqual(proTitle.label, "CashLens Pro")
             XCTAssertLessThan(
                 proTitle.frame.height,
-                titleLine * 2.4,
+                140,
                 "CashLens Pro title broke mid-word"
             )
             let active = app.staticTexts["Active"].firstMatch
             XCTAssertTrue(active.waitForExistence(timeout: 2), "Active badge missing")
-            let badgeLine = UIFont.preferredFont(forTextStyle: .caption1).lineHeight
+            XCTAssertEqual(active.label, "Active")
+            // One Accessibility XXXL line of "Active" measures about 51pt.
             XCTAssertLessThan(
                 active.frame.height,
-                badgeLine * 1.6,
+                72,
                 "Active badge broke across lines"
             )
         } else {
