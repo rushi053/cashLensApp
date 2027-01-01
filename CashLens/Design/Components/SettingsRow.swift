@@ -32,34 +32,30 @@ struct SettingsRow<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.md) {
-            Image(systemName: icon)
-                .font(.system(size: Theme.Icon.heroRow, weight: .regular))
-                .foregroundColor(iconTint)
-                .frame(width: 30)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .foregroundColor(.primary)
-                    // Narrow regular columns (Duo half-open ≈ 350pt) wrapped
-                    // "Default Time Frame" / "Theme & Appearance" onto two
-                    // lines beside their values; shrink a little instead.
-                    // Accessibility sizes keep wrapping (never truncate).
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .minimumScaleFactor(0.85)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(2)
-                }
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                accessibilityBody
+            } else {
+                standardBody
             }
-            // Takes the leftover width instead of a `Spacer()`: an HStack
-            // divides its proposal by the number of still-unsized
-            // children, and a Spacer counts, so with one the title was
-            // offered ~⅓ of the row and truncated ("Theme & Appearan…" on
-            // a 375pt iPhone) while the Spacer absorbed the slack.
-            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, Theme.Spacing.lg)
+        .padding(.vertical, style == .bare ? Theme.Spacing.md : Theme.Spacing.lg)
+        .background(rowBackground)
+        .contentShape(Rectangle())
+    }
+
+    private var standardBody: some View {
+        HStack(spacing: Theme.Spacing.md) {
+            rowIcon
+
+            titleColumn(lineLimit: 1)
+                // Takes the leftover width instead of a `Spacer()`: an HStack
+                // divides its proposal by the number of still-unsized
+                // children, and a Spacer counts, so with one the title was
+                // offered ~⅓ of the row and truncated ("Theme & Appearan…" on
+                // a 375pt iPhone) while the Spacer absorbed the slack.
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             // Sized before the title column so a value is never squeezed
             // by a long title; values are short ("Mauve", "This Month",
@@ -68,15 +64,64 @@ struct SettingsRow<Trailing: View>: View {
                 .layoutPriority(1)
 
             if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14))
-                    .foregroundColor(.secondary)
+                chevron
             }
         }
-        .padding(.horizontal, Theme.Spacing.lg)
-        .padding(.vertical, style == .bare ? Theme.Spacing.md : Theme.Spacing.lg)
-        .background(rowBackground)
-        .contentShape(Rectangle())
+    }
+
+    /// Accessibility sizes leave the title a few points beside the
+    /// value, so "Default Currency" broke into one syllable per line
+    /// and the value sat on top of the letters. Give the title the
+    /// full row and put the value underneath.
+    private var accessibilityBody: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            HStack(alignment: .top, spacing: Theme.Spacing.md) {
+                rowIcon
+                titleColumn(lineLimit: nil)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if showsChevron {
+                    chevron
+                }
+            }
+            trailing()
+                .padding(.leading, 30 + Theme.Spacing.md)
+        }
+    }
+
+    private var rowIcon: some View {
+        Image(systemName: icon)
+            .font(.system(size: Theme.Icon.heroRow, weight: .regular))
+            .foregroundColor(iconTint)
+            .frame(width: 30)
+    }
+
+    private func titleColumn(lineLimit: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            WordSafeText(title)
+                .foregroundColor(.primary)
+                // Narrow regular columns (Duo half-open ≈ 350pt) wrapped
+                // "Default Time Frame" / "Theme & Appearance" onto two
+                // lines beside their values; shrink a little instead.
+                // Accessibility sizes keep wrapping (never truncate).
+                .lineLimit(lineLimit ?? (dynamicTypeSize.isAccessibilitySize ? 2 : nil))
+                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.45 : 0.85)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    // Two lines is enough beside a one-line title. At
+                    // accessibility sizes the phrase itself wraps, and a
+                    // hard cap cut "Log an expense in CashLens" mid-word.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 14))
+            .foregroundColor(.secondary)
     }
 
     @ViewBuilder
@@ -146,6 +191,10 @@ struct SettingsGroup<Content: View>: View {
                     .font(.caption2.weight(.semibold))
                     .tracking(0.8)
                     .foregroundColor(.secondary)
+                    // "PERSONALIZATION" hyphenated across two lines at
+                    // the largest text size. Keep the header on one line.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .padding(.leading, Theme.Spacing.md)
             }
             VStack(spacing: 0) {
@@ -180,12 +229,14 @@ private struct SettingsGroupLayout: _VariadicView_UnaryViewRoot {
 /// Compact value label for the `trailing` slot (e.g. "USD", "System", "Monthly").
 struct SettingsRowValue: View {
     let text: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Text(text)
             .foregroundColor(.secondary)
-            .lineLimit(1)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
             .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

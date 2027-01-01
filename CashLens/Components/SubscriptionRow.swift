@@ -170,12 +170,13 @@ struct SubscriptionRow: View {
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundColor(.primary)
                 .lineLimit(1)
+                .layoutPriority(1)
 
-            Text("· \(subscription.frequency.rawValue)")
+            Text("· \(subscription.frequency.displayName)")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+                .minimumScaleFactor(0.8)
         }
     }
 

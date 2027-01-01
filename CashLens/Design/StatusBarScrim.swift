@@ -1,4 +1,28 @@
 import SwiftUI
+import UIKit
+
+/// Height of the opaque status-bar cover.
+///
+/// The overlay reader often reports a zero top inset, because the
+/// overlay is already laid out inside the safe area. A 20pt floor
+/// then covered a short status bar and left Dynamic Island phones
+/// with amounts and titles sitting under the clock. The window inset
+/// is the real status-bar height, so the band uses whichever value
+/// is larger.
+enum StatusBarScrimLayout {
+    static func opaqueHeight(readerTop: CGFloat, windowTop: CGFloat) -> CGFloat {
+        let top = max(readerTop, windowTop)
+        guard top > 0 else { return 0 }
+        return top + 6
+    }
+
+    static var windowTopInset: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap(\.windows)
+        let window = windows.first(where: \.isKeyWindow) ?? windows.first
+        return window?.safeAreaInsets.top ?? 0
+    }
+}
 
 /// Soft fade under the status bar for scroll views that have no
 /// navigation bar of their own (the Today / Insights / You tab roots
@@ -6,10 +30,9 @@ import SwiftUI
 ///
 /// Without a bar there is nothing for the system scroll-edge effect
 /// to attach to, so scrolled content ran straight under the clock and
-/// battery glyphs. This paints a short gradient from the page
-/// background to clear across the top safe area plus a few points,
-/// which is invisible while the page sits at its natural top and
-/// only shows once content scrolls beneath the status bar.
+/// battery glyphs. This paints an opaque band through the status bar
+/// and a short fade below it. The band is invisible while the page
+/// sits at its natural top and only shows once content scrolls up.
 ///
 /// Applied at every width: the iPhone Duo inner display is regular
 /// width but puts the system tab bar on the trailing edge, so its top
@@ -23,18 +46,26 @@ private struct StatusBarScrim: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if enabled {
-                LinearGradient(
-                    stops: [
-                        .init(color: background, location: 0),
-                        .init(color: background.opacity(0.92), location: 0.55),
-                        .init(color: background.opacity(0), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                // The 14pt is the visible part below the safe area; the
-                // gradient stretches up through the status bar.
-                .frame(height: 14)
+                GeometryReader { proxy in
+                    let solid = StatusBarScrimLayout.opaqueHeight(
+                        readerTop: proxy.safeAreaInsets.top,
+                        windowTop: StatusBarScrimLayout.windowTopInset
+                    )
+                    if solid > 0 {
+                        let fade: CGFloat = 22
+                        LinearGradient(
+                            stops: [
+                                .init(color: background, location: 0),
+                                .init(color: background, location: solid / (solid + fade)),
+                                .init(color: background.opacity(0), location: 1)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: solid + fade)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    }
+                }
                 .ignoresSafeArea(edges: .top)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

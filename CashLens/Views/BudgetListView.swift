@@ -51,8 +51,15 @@ struct BudgetListView: View {
             header
 
             if budgetViewModel.budgets.isEmpty {
-                emptyState
-                    .frame(maxHeight: .infinity)
+                // At the largest text size the empty-state title ran
+                // off the top of the sheet and the close button left
+                // the screen. Scrolling keeps the header and the title
+                // reachable.
+                ScrollView {
+                    emptyState
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Theme.Spacing.lg)
+                }
             } else {
                 budgetList
             }
@@ -769,7 +776,7 @@ private struct BudgetOverviewCard: View {
             paceLabel
         ]
         if progress.daysRemaining > 0 {
-            parts.append("\(progress.daysRemaining) days left")
+            parts.append(Budget.daysLeftPhrase(progress.daysRemaining))
         }
         return parts.joined(separator: ", ")
     }

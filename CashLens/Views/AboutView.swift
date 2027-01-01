@@ -60,11 +60,13 @@ struct AboutView: View {
                         VStack(alignment: .leading, spacing: Theme.Spacing.sm + 2) {
                             // Keep in step with the App Store release notes for
                             // the version `whatsNewTitle` reads from the bundle.
-                            featureRow(icon: "ipad.landscape", text: "Made for iPad: multi-column Today, Insights and You, split-view Activity")
-                            featureRow(icon: "iphone.gen3", text: "iPhone Duo support — layouts that respect the fold in every pose")
-                            featureRow(icon: "keyboard", text: "Hardware keyboard shortcuts and pointer hover effects")
-                            featureRow(icon: "bolt.fill", text: "Faster Activity and Add Expense with large histories")
-                            featureRow(icon: "paintbrush.pointed.fill", text: "Dozens of small polish fixes across every screen")
+                            featureRow(icon: "arrow.clockwise.circle.fill", text: "Bills and subscriptions can now repeat every 2 weeks.")
+                            featureRow(icon: "sun.max.fill", text: "The Today tab updates as soon as you save your first expense.")
+                            featureRow(icon: "target", text: "On a budget's last day, it now says \"1 day left\".")
+                            featureRow(icon: "chart.line.uptrend.xyaxis", text: "Insights category chips wrap instead of getting cut off.")
+                            featureRow(icon: "textformat.size", text: "Search dates stay on one line, and Today's summary is easier to read at larger text sizes.")
+                            featureRow(icon: "speedometer", text: "Onboarding now previews this month's spending and pace.")
+                            featureRow(icon: "shippingbox.fill", text: "Backups made in 2.3 that include a bill repeating every 2 weeks need CashLens 2.3 or later to restore.")
                         }
 
                         Text("Built around clarity, consistency, and respect for your attention.")

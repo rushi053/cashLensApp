@@ -38,6 +38,7 @@ struct ExpenseCard: View, Equatable {
     let categoryColorName: String
     let formattedAmount: String
     let style: Style
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     enum Style: Equatable {
         case standalone, bare
@@ -96,51 +97,28 @@ struct ExpenseCard: View, Equatable {
             .hoverEffect(.highlight)
     }
 
+    @ViewBuilder
     private var rowContent: some View {
+        // At accessibility sizes the date refuses to shrink, and a
+        // side-by-side row grows wider than the phone. Today then
+        // scrolls as a too-wide column and clips both edges. Stack
+        // the amount and date under the title so the row stays
+        // inside the screen. Default sizes keep the compact row.
+        if dynamicTypeSize.isAccessibilitySize {
+            accessibilityRowContent
+        } else {
+            standardRowContent
+        }
+    }
+
+    private var standardRowContent: some View {
         HStack(spacing: Theme.Spacing.md + 2) {
             categoryIconView
 
             // Expense details
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(expense.title)
-                        .font(Theme.Typography.rowTitle)
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-
-                    if expense.isRefund {
-                        refundBadge
-                    }
-
-                    if expense.receiptImagePath != nil {
-                        receiptBadge
-                    }
-                }
-
-                HStack(spacing: 6) {
-                    // Category wins over the note when the row is tight
-                    // (Duo outer display in select mode): the note
-                    // truncates, the category never hyphenates.
-                    Text(categoryName)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-
-                    if let notes = expense.notes, !notes.isEmpty {
-                        // Inline bullet between category and notes so we
-                        // stop wasting a whole row on a 1-word note like
-                        // "client" or "wife".
-                        Text("·")
-                            .font(.caption)
-                            .foregroundColor(.secondary.opacity(0.5))
-                        Text(notes)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-
+                titleLine(lineLimit: 1)
+                categoryLine(noteLimit: 1)
                 if let tags = expense.tags, !tags.isEmpty {
                     tagsRow(tags: tags)
                 }
@@ -151,21 +129,100 @@ struct ExpenseCard: View, Equatable {
             // Amount + date. The amount is the one thing a finance row
             // can never truncate, so it claims its width first and the
             // title column gives way.
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(expense.isRefund ? "−\(formattedAmount)" : formattedAmount)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundColor(expense.isRefund ? .green : .primary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-
-                Text(expense.date, style: .date)
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-            .layoutPriority(1)
+            amountAndDate(fixedWidth: true)
+                .layoutPriority(1)
         }
+    }
+
+    private var accessibilityRowContent: some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.md + 2) {
+            categoryIconView
+
+            VStack(alignment: .leading, spacing: 6) {
+                titleLine(lineLimit: 3)
+                categoryLine(noteLimit: 2)
+                if let tags = expense.tags, !tags.isEmpty {
+                    tagsRow(tags: tags)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                    amountText
+                    Spacer(minLength: Theme.Spacing.sm)
+                    dateText(fixedWidth: false)
+                }
+            }
+        }
+    }
+
+    private func titleLine(lineLimit: Int) -> some View {
+        HStack(spacing: 6) {
+            Text(expense.title)
+                .font(Theme.Typography.rowTitle)
+                .foregroundColor(.primary)
+                .lineLimit(lineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if expense.isRefund {
+                refundBadge
+            }
+
+            if expense.receiptImagePath != nil {
+                receiptBadge
+            }
+        }
+    }
+
+    private func categoryLine(noteLimit: Int) -> some View {
+        HStack(spacing: 6) {
+            // Category wins over the note when the row is tight
+            // (Duo outer display in select mode): the note
+            // truncates, the category never hyphenates.
+            Text(categoryName)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .layoutPriority(1)
+
+            if let notes = expense.notes, !notes.isEmpty {
+                // Inline bullet between category and notes so we
+                // stop wasting a whole row on a 1-word note like
+                // "client" or "wife".
+                Text("·")
+                    .font(.caption)
+                    .foregroundColor(.secondary.opacity(0.5))
+                Text(notes)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(noteLimit)
+            }
+        }
+    }
+
+    private func amountAndDate(fixedWidth: Bool) -> some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            amountText
+            // Abbreviated month, same as Search, so a long locale
+            // date ("31 December 2026") stays on one line beside
+            // the title on a narrow phone.
+            dateText(fixedWidth: fixedWidth)
+        }
+    }
+
+    private var amountText: some View {
+        Text(expense.isRefund ? "−\(formattedAmount)" : formattedAmount)
+            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .foregroundColor(expense.isRefund ? .green : .primary)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func dateText(fixedWidth: Bool) -> some View {
+        Text(expense.date, format: .dateTime.day().month(.abbreviated).year())
+            .font(.caption2)
+            .foregroundColor(.secondary)
+            .lineLimit(fixedWidth ? 1 : 2)
+            .fixedSize(horizontal: fixedWidth, vertical: false)
+            .multilineTextAlignment(.trailing)
     }
 
     @ViewBuilder

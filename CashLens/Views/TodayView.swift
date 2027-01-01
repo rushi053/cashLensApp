@@ -142,6 +142,7 @@ struct TodayView: View {
     /// `TodayView+LargeScreen.swift` replaces the single column. The
     /// compact branch below is the unchanged iPhone layout.
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Measured content width for the one-vs-two-column decision on
     /// regular width. Never read on compact width.
     @State var largeScreenMeasuredWidth: CGFloat = 0
@@ -227,7 +228,14 @@ struct TodayView: View {
         // the source (`loadExpensesAsync` diff-gates its publish) and any
         // residual double-fire is absorbed by `scheduleRecompute`'s 80ms
         // debounce. Same pattern AllExpensesView uses.
-        .onReceive(viewModel.$expenses) { _ in scheduleRecompute() }
+        //
+        // Use the array the publisher just emitted. `@Published` sends
+        // in `willSet`, so reading `viewModel.expenses` on this tick
+        // can still see the previous list — Today's totals then stay
+        // one save behind (a first expense leaves the month at $0).
+        .onReceive(viewModel.$expenses) { latest in
+            scheduleRecompute(expenses: latest)
+        }
         .onChange(of: viewModel.selectedCurrency) { _, _ in scheduleRecompute() }
         .onChange(of: budgetViewModel.budgetProgress) { _, _ in scheduleRecompute() }
         .onReceive(subscriptionViewModel.$subscriptions) { _ in recomputeUpcomingBills() }
@@ -370,7 +378,10 @@ struct TodayView: View {
         }
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.top, Theme.Spacing.lg)
-        .padding(.bottom, Theme.Spacing.scrollBottomClearance)
+        // Accessibility text makes the tab bar taller. The same
+        // extra clearance Activity uses keeps the last Today line,
+        // including "spent this month", from sitting under it.
+        .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? 180 : Theme.Spacing.scrollBottomClearance)
         // Regular width (iPad, Duo inner): centered readable column
         // instead of a screen-wide status card.
         .readableColumn()
@@ -405,9 +416,17 @@ struct TodayView: View {
                 Text(greeting)
                     .font(.subheadline)
                     .foregroundColor(.secondary)
+                    // On a short phone at accessibility sizes the wrapped
+                    // greeting and name push "spent this month" under the
+                    // tab bar. Keep each on one line and scale them down
+                    // just enough to stay whole.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : nil)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1)
                 Text(viewModel.userName)
                     .font(Theme.Typography.pageTitle)
                     .foregroundColor(.primary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : nil)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.5 : 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -562,19 +581,40 @@ struct TodayView: View {
     // in the morning, while month-so-far is always meaningful.
     // The user's choice persists across launches via UserDefaults
     // so the cards always come back to their preferred lens.
+    @ViewBuilder
     private var summarySection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            HStack {
-                Text("Summary")
-                    .font(Theme.Typography.sectionTitle)
-                    .foregroundColor(.primary)
-                Spacer()
-                summaryPeriodPicker
+            // ViewThatFits reports the one-line ideal width when the
+            // scroll view asks for an unspecified size. At accessibility
+            // sizes that ideal width is wider than the phone, and the
+            // whole Today column shifts sideways. Stack explicitly.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Text("Summary")
+                        .font(Theme.Typography.sectionTitle)
+                        .foregroundColor(.primary)
+                    summaryPeriodPicker
+                }
+            } else {
+                HStack {
+                    Text("Summary")
+                        .font(Theme.Typography.sectionTitle)
+                        .foregroundColor(.primary)
+                    Spacer()
+                    summaryPeriodPicker
+                }
             }
 
-            HStack(spacing: Theme.Spacing.md) {
-                totalSpentCard
-                topCategoryCard
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: Theme.Spacing.md) {
+                    totalSpentCard
+                    topCategoryCard
+                }
+            } else {
+                HStack(spacing: Theme.Spacing.md) {
+                    totalSpentCard
+                    topCategoryCard
+                }
             }
         }
     }
@@ -604,6 +644,8 @@ struct TodayView: View {
             }
             .font(Theme.Typography.caption.weight(.medium))
             .foregroundColor(.appPrimary)
+            .lineLimit(1)
+            .fixedSize()
         }
     }
 
@@ -686,6 +728,9 @@ struct TodayView: View {
                     .font(.caption2.weight(.semibold))
                     .tracking(0.6)
                     .foregroundColor(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.55)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // Hero amount. 28pt rounded bold is big enough to dominate
@@ -711,8 +756,9 @@ struct TodayView: View {
             Text(supporting)
                 .font(.caption)
                 .foregroundColor(isEmpty ? .secondary : .secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -768,39 +814,67 @@ struct TodayView: View {
     /// Lives outside the card to match the Recent / Upcoming pattern —
     /// the screen-wide rule is: section title above the card, never
     /// inside it.
+    @ViewBuilder
     private var budgetsSectionHeader: some View {
-        HStack {
-            Text(budgetSnapshots.isEmpty ? "This Month" : "Budgets")
-                .font(Theme.Typography.sectionTitle)
-                .foregroundColor(.primary)
-            Spacer()
-            // One header chrome, two labels. With budgets configured
-            // we offer `Manage →` (open the list). Without any, we
-            // offer `+ Set →` (same destination, but the leading
-            // glyph + verb sells the create action). Lives in the
-            // header — not the card body — so the no-budget hero
-            // doesn't have to make room for a CTA chip.
-            Button(action: {
-                HapticManager.shared.lightTap()
-                showingBudgetList = true
-            }) {
-                HStack(spacing: 3) {
-                    if budgetSnapshots.isEmpty {
-                        Image(systemName: "plus")
-                            .font(.caption2.weight(.bold))
-                        Text("Set Budget")
-                    } else {
-                        Text("Manage")
-                    }
-                    Image(systemName: "arrow.right")
-                        .font(.caption2.weight(.semibold))
-                }
-                .font(Theme.Typography.caption.weight(.medium))
-                .foregroundColor(.appPrimary)
+        // "This Month" and "Set Budget" cannot share one line at
+        // accessibility sizes on a narrow phone. Stack them instead
+        // of hyphenating the button into "Bud-get". An explicit
+        // stack also keeps the scroll view from adopting the
+        // one-line ideal width.
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                budgetsHeaderTitle
+                budgetsHeaderButton
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(budgetSnapshots.isEmpty ? "Set a budget" : "Manage budgets")
+        } else {
+            budgetsHeaderRow
         }
+    }
+
+    private var budgetsHeaderRow: some View {
+        HStack {
+            budgetsHeaderTitle
+            Spacer()
+            budgetsHeaderButton
+        }
+    }
+
+    private var budgetsHeaderTitle: some View {
+        Text(budgetSnapshots.isEmpty ? "This Month" : "Budgets")
+            .font(Theme.Typography.sectionTitle)
+            .foregroundColor(.primary)
+            .lineLimit(1)
+    }
+
+    private var budgetsHeaderButton: some View {
+        // One header chrome, two labels. With budgets configured
+        // we offer `Manage →` (open the list). Without any, we
+        // offer `+ Set →` (same destination, but the leading
+        // glyph + verb sells the create action). Lives in the
+        // header — not the card body — so the no-budget hero
+        // doesn't have to make room for a CTA chip.
+        Button(action: {
+            HapticManager.shared.lightTap()
+            showingBudgetList = true
+        }) {
+            HStack(spacing: 3) {
+                if budgetSnapshots.isEmpty {
+                    Image(systemName: "plus")
+                        .font(.caption2.weight(.bold))
+                    Text("Set Budget")
+                } else {
+                    Text("Manage")
+                }
+                Image(systemName: "arrow.right")
+                    .font(.caption2.weight(.semibold))
+            }
+            .font(Theme.Typography.caption.weight(.medium))
+            .foregroundColor(.appPrimary)
+            .lineLimit(1)
+            .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(budgetSnapshots.isEmpty ? "Set a budget" : "Manage budgets")
     }
 
     /// Shown when the user has no expenses yet.
@@ -890,7 +964,7 @@ struct TodayView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "calendar")
                                 .font(.system(size: 10, weight: .semibold))
-                            Text("\(daysLeft) days left")
+                            Text(Budget.daysLeftPhrase(daysLeft))
                                 .font(.caption.weight(.medium))
                         }
                         .foregroundColor(.secondary)
@@ -930,13 +1004,28 @@ struct TodayView: View {
                         .monospacedDigit()
                         .foregroundColor(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .minimumScaleFactor(0.45)
+                        // The capped hero size still draws a long total
+                        // wider than the card at accessibility sizes.
+                        // Scale it into the card instead of widening Today.
+                        // At those sizes the amount also sits under the
+                        // floating add button, which covered the last digit.
+                        // 56pt still left the final digit under the button
+                        // on a short phone, so reserve the button's full
+                        // trailing footprint.
+                        .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 88 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentTransition(.numericText())
                         .moneyAnimation(amount: v.spent, currency: viewModel.selectedCurrency)
 
                     Text(v.secondaryLine(formattedAmount: viewModel.formattedAmount))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
+                        // One line of accessibility text is wider than
+                        // the card. Wrap instead of widening Today.
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : nil)
+                        .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.6 : 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -964,17 +1053,22 @@ struct TodayView: View {
             // surface had become the most muted thing on it.
             if let projection = v.projectionLine(formattedAmount: viewModel.formattedAmount) {
                 let chipTint: Color = v.status == .neutral ? .appPrimary : v.status.tint
-                HStack(spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "arrow.right.circle.fill")
                         .font(.system(size: 12, weight: .semibold))
-                    Text(projection)
+                    Text(dynamicTypeSize.isAccessibilitySize ? projection.replacingOccurrences(of: " → ", with: " ") : projection)
                         .font(.footnote.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundColor(chipTint)
                 .padding(.horizontal, Theme.Spacing.md)
                 .padding(.vertical, 7)
                 .background(
-                    Capsule().fill(chipTint.opacity(0.10))
+                    // A capsule around wrapped accessibility text
+                    // balloons into a circle and splits the pace line.
+                    // A rounded rectangle keeps the sentence readable.
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(chipTint.opacity(0.10))
                 )
                 .padding(.top, Theme.Spacing.lg)
             }
@@ -1219,7 +1313,7 @@ struct TodayView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "calendar")
                             .font(.system(size: 10, weight: .semibold))
-                        Text("\(daysLeft) days left")
+                        Text(Budget.daysLeftPhrase(daysLeft))
                             .font(.caption.weight(.medium))
                     }
                     .foregroundColor(.secondary)
@@ -1252,16 +1346,20 @@ struct TodayView: View {
             // which already sums per-budget pace into a single
             // forward-looking line.
             if let projection = v.projectionLine(formattedAmount: viewModel.formattedAmount) {
-                HStack(spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "arrow.right.circle.fill")
                         .font(.system(size: 12, weight: .semibold))
-                    Text(projection)
+                    Text(dynamicTypeSize.isAccessibilitySize ? projection.replacingOccurrences(of: " → ", with: " ") : projection)
                         .font(.footnote.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundColor(worst.tint)
                 .padding(.horizontal, Theme.Spacing.md)
                 .padding(.vertical, 7)
-                .background(Capsule().fill(worst.tint.opacity(0.10)))
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(worst.tint.opacity(0.10))
+                )
                 .padding(.top, Theme.Spacing.lg)
             }
 
@@ -1423,19 +1521,30 @@ struct TodayView: View {
     // read "am I OK?" → next question is "what's about to change?"
     // The week strip then answers "what's the recent shape?" and
     // Recent answers "did I log that?". One question per block.
+    @ViewBuilder
     private func upcomingBillsSection(_ bills: [UpcomingBill]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             // Narrow columns (Duo half-open right pane) drop "Upcoming"
             // before anything wraps, then stack the total under the title.
-            ViewThatFits(in: .horizontal) {
-                upcomingHeaderRow(title: "Upcoming Subscriptions", bills: bills)
-                upcomingHeaderRow(title: "Subscriptions", bills: bills)
+            if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     sectionHeaderTitle("Subscriptions")
-                    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         upcomingHeaderAmount(bills: bills)
-                        Spacer(minLength: Theme.Spacing.sm)
                         upcomingManageButton
+                    }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    upcomingHeaderRow(title: "Upcoming Subscriptions", bills: bills)
+                    upcomingHeaderRow(title: "Subscriptions", bills: bills)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        sectionHeaderTitle("Subscriptions")
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                            upcomingHeaderAmount(bills: bills)
+                            Spacer(minLength: Theme.Spacing.sm)
+                            upcomingManageButton
+                        }
                     }
                 }
             }
@@ -1570,6 +1679,7 @@ struct TodayView: View {
     // Horizontal sparkline-by-day. Tinted by each day's dominant
     // category so you don't just see "spent more on Wednesday" —
     // you see "spent more on Wednesday, and it was mostly Food."
+    @ViewBuilder
     private var weekStripSection: some View {
         // Outside-the-card title pattern, same as Recent / Upcoming.
         // The card body below holds only the chart, no internal
@@ -1578,18 +1688,31 @@ struct TodayView: View {
             // Narrow columns (Duo half-open right pane) first shrink the
             // streak chip to its flame + count, then move the total and
             // link under the title. Nothing in the row ever wraps.
-            ViewThatFits(in: .horizontal) {
-                weekStripHeaderRow(compactStreak: false)
-                weekStripHeaderRow(compactStreak: true)
+            if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
                         sectionHeaderTitle(weekStripHeaderTitle)
                         weekStripStreakChip(compact: true)
                     }
-                    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                         weekStripHeaderAmountLabel
-                        Spacer(minLength: Theme.Spacing.sm)
                         weekStripInsightsButton
+                    }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    weekStripHeaderRow(compactStreak: false)
+                    weekStripHeaderRow(compactStreak: true)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                            sectionHeaderTitle(weekStripHeaderTitle)
+                            weekStripStreakChip(compact: true)
+                        }
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                            weekStripHeaderAmountLabel
+                            Spacer(minLength: Theme.Spacing.sm)
+                            weekStripInsightsButton
+                        }
                     }
                 }
             }
@@ -1758,26 +1881,45 @@ struct TodayView: View {
     // Verification, not browsing. The user uses this row to remember
     // "wait, did I log that?" or "did I get the amount right on that
     // last entry?" — anything more belongs in Activity.
+    private var recentSectionTitle: some View {
+        Text("Recent")
+            .font(Theme.Typography.sectionTitle)
+            .foregroundColor(.primary)
+    }
+
+    private var recentSeeAllButton: some View {
+        Button(action: {
+            HapticManager.shared.lightTap()
+            onSeeAllActivity()
+        }) {
+            HStack(spacing: 2) {
+                Text("See all")
+                Image(systemName: "arrow.right")
+                    .font(.caption2.weight(.semibold))
+            }
+            .font(Theme.Typography.caption.weight(.medium))
+            .foregroundColor(.appPrimary)
+            .lineLimit(1)
+            .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("See all activity")
+    }
+
+    @ViewBuilder
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            HStack {
-                Text("Recent")
-                    .font(Theme.Typography.sectionTitle)
-                    .foregroundColor(.primary)
-                Spacer()
-                Button(action: {
-                    HapticManager.shared.lightTap()
-                    onSeeAllActivity()
-                }) {
-                    HStack(spacing: 2) {
-                        Text("See all")
-                        Image(systemName: "arrow.right")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .font(Theme.Typography.caption.weight(.medium))
-                    .foregroundColor(.appPrimary)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    recentSectionTitle
+                    recentSeeAllButton
                 }
-                .buttonStyle(.plain)
+            } else {
+                HStack {
+                    recentSectionTitle
+                    Spacer()
+                    recentSeeAllButton
+                }
             }
 
             if viewModel.expenses.isEmpty {
@@ -1846,10 +1988,14 @@ struct TodayView: View {
                 Text(insight.headline)
                     .font(Theme.Typography.rowTitle)
                     .foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(insight.detail)
                     .font(.footnote)
                     .foregroundColor(.secondary)
-                    .lineLimit(3)
+                    // Three lines cut the sentence off at large text.
+                    // Accessibility sizes need the full sentence, which
+                    // still ran past six lines on a short phone.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -1864,10 +2010,13 @@ struct TodayView: View {
     // detached task for the O(N) math, single-burst commit on the
     // main actor when done. Debounce is small because Today already
     // benefits from the upstream filter pipeline's debounce.
-    private func scheduleRecompute() {
+    private func scheduleRecompute(expenses publishedExpenses: [Expense]? = nil) {
         recomputeTask?.cancel()
 
-        let expensesSnapshot = viewModel.expenses
+        // Callers other than the expenses publisher read the current
+        // list. The publisher passes the array it just emitted, because
+        // `viewModel.expenses` may not have been updated yet.
+        let expensesSnapshot = publishedExpenses ?? viewModel.expenses
         let currentCurrency = viewModel.selectedCurrency
         // `currentBudgets`, not `activeBudgets`: an ended custom-window
         // budget (a trip that's over) must not keep anchoring Today's
@@ -2478,7 +2627,10 @@ struct TodayVerdict: Sendable, Equatable {
             .reduce(0) { $0 + $1.signedAmount }
         let totalDays = cal.range(of: .day, in: .month, for: now)?.count ?? 30
         let daysElapsed = max(1, cal.dateComponents([.day], from: monthInterval.start, to: now).day.map { $0 + 1 } ?? 1)
-        let daysRemaining = max(0, totalDays - daysElapsed)
+        // Count today, matching Budget.daysRemaining. On the last day
+        // of the month this is 1, not 0, so the card never says the
+        // month has already ended while the user is still spending.
+        let daysRemaining = max(1, totalDays - daysElapsed + 1)
         let dailyPace = spent / Double(daysElapsed)
         let projection = daysElapsed >= 3 ? dailyPace * Double(totalDays) : nil
         return TodayVerdict(

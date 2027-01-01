@@ -29,6 +29,7 @@ struct SpendingHeatmap: View {
     /// the weekday label style) so the grid and its labels stay aligned
     /// and the 18pt tap target isn't frozen at Large text on an AX size.
     @ScaledMetric(relativeTo: .caption2) private var cellSize: CGFloat = 18
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     private var calendar: Calendar { .current }
     
@@ -106,9 +107,28 @@ struct SpendingHeatmap: View {
     }
     
     private var weekdaySymbols: [String] {
-        // Mon..Sun short
-        let symbols = calendar.shortWeekdaySymbols // Sun..Sat
+        // Accessibility sizes make "Mon" wider than a seventh of a
+        // narrow phone. The single-letter symbols stay inside the column.
+        let symbols = dynamicTypeSize.isAccessibilitySize
+            ? calendar.veryShortWeekdaySymbols
+            : calendar.shortWeekdaySymbols // Sun..Sat
         return Array(symbols[1...6]) + [symbols[0]]
+    }
+
+    /// Full names for VoiceOver. Single-letter labels repeat ("T", "S"),
+    /// so the visible text is not a usable identity or spoken label.
+    private var weekdayAccessibilityNames: [String] {
+        let symbols = calendar.weekdaySymbols
+        return Array(symbols[1...6]) + [symbols[0]]
+    }
+
+    private func weekdayLabel(_ day: String, index: Int) -> some View {
+        Text(day)
+            .font(.caption2)
+            .foregroundColor(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .accessibilityLabel(weekdayAccessibilityNames[index])
     }
     
     /// Everything the two layouts need, derived from **one** walk of the
@@ -202,6 +222,8 @@ struct SpendingHeatmap: View {
                 Text("Tap a day to see the total.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.trailing, dynamicTypeSize.isAccessibilitySize ? 56 : 0)
             }
 
             if isCapped {
@@ -221,11 +243,14 @@ struct SpendingHeatmap: View {
     // MARK: Calendar layout (≤ 6 weeks)
 
     private func calendarGrid(_ grid: GridModel) -> some View {
-        // Clamp: at AX text sizes the scaled `cellSize` can exceed the
-        // 44pt cap, which would hand GridItem a min > max.
+        // Seven columns have to share a narrow phone. A 44pt minimum
+        // (needed so the AX cell size never exceeds the cap) made the
+        // month grid wider than an iPhone SE and shoved the whole
+        // Insights screen sideways. Let columns shrink to fit; the
+        // 44pt cap still stops iPad cells from ballooning.
         let columns = Array(
             repeating: GridItem(
-                .flexible(minimum: min(cellSize, calendarCellMax), maximum: calendarCellMax),
+                .flexible(minimum: 16, maximum: calendarCellMax),
                 spacing: calendarSpacing
             ),
             count: 7
@@ -241,12 +266,11 @@ struct SpendingHeatmap: View {
         }()
 
         return LazyVGrid(columns: columns, spacing: calendarSpacing) {
-            ForEach(weekdaySymbols, id: \.self) { day in
-                Text(day)
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+            // Index identity: at accessibility sizes Tuesday and Thursday
+            // are both "T", and Saturday and Sunday are both "S". Using
+            // the symbol as the id dropped Thursday and Sunday.
+            ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { index, day in
+                weekdayLabel(day, index: index)
             }
             ForEach(Array(byWeek.enumerated()), id: \.offset) { _, week in
                 ForEach(Array(week.enumerated()), id: \.offset) { _, cell in
@@ -291,10 +315,8 @@ struct SpendingHeatmap: View {
             HStack(alignment: .top, spacing: 10) {
                 // Weekday labels (Mon..Sun)
                 VStack(spacing: 8) {
-                    ForEach(weekdaySymbols, id: \.self) { day in
-                        Text(day)
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                    ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { index, day in
+                        weekdayLabel(day, index: index)
                             .frame(height: cellSize)
                     }
                 }

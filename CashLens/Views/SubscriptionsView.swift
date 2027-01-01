@@ -696,7 +696,7 @@ private struct MonthlySpendingBreakdownSheet: View {
 
     /// Deterministic order for the frequency groups.
     private static let frequencyOrder: [Subscription.Frequency] = [
-        .daily, .weekly, .monthly, .quarterly, .yearly
+        .daily, .weekly, .biweekly, .monthly, .quarterly, .yearly
     ]
 
     private var grouped: [(Subscription.Frequency, [Subscription])] {
@@ -708,17 +708,20 @@ private struct MonthlySpendingBreakdownSheet: View {
     }
 
     private func monthlyEquivalent(for subscription: Subscription) -> (value: Double, formula: String) {
+        let value = subscription.frequency.monthlyEquivalent(of: subscription.amount)
         switch subscription.frequency {
         case .daily:
-            return (subscription.amount * 30, "\(currency.symbol)\(format(subscription.amount)) × 30")
+            return (value, "\(currency.symbol)\(format(subscription.amount)) × 30")
         case .weekly:
-            return (subscription.amount * 4.33, "\(currency.symbol)\(format(subscription.amount)) × 4.33")
+            return (value, "\(currency.symbol)\(format(subscription.amount)) × 4.33")
+        case .biweekly:
+            return (value, "\(currency.symbol)\(format(subscription.amount)) × 4.33 ÷ 2")
         case .monthly:
-            return (subscription.amount, "\(currency.symbol)\(format(subscription.amount))")
+            return (value, "\(currency.symbol)\(format(subscription.amount))")
         case .quarterly:
-            return (subscription.amount / 3, "\(currency.symbol)\(format(subscription.amount)) ÷ 3")
+            return (value, "\(currency.symbol)\(format(subscription.amount)) ÷ 3")
         case .yearly:
-            return (subscription.amount / 12, "\(currency.symbol)\(format(subscription.amount)) ÷ 12")
+            return (value, "\(currency.symbol)\(format(subscription.amount)) ÷ 12")
         }
     }
 
@@ -821,7 +824,7 @@ private struct MonthlySpendingBreakdownSheet: View {
 
             explanationRow(
                 label: "How it's calculated",
-                body: "Daily × 30, weekly × 4.33 (average weeks per month), monthly as-is, quarterly ÷ 3, yearly ÷ 12. Only active subscriptions are counted — paused ones are excluded."
+                body: "Daily × 30, weekly × 4.33 (average weeks per month), every 2 weeks × 4.33 ÷ 2, monthly as-is, quarterly ÷ 3, yearly ÷ 12. Only active subscriptions are counted — paused ones are excluded."
             )
         }
     }
@@ -873,7 +876,7 @@ private struct MonthlySpendingBreakdownSheet: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.appPrimary)
 
-                Text(frequency.rawValue)
+                Text(frequency.displayName)
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundColor(.primary)
 

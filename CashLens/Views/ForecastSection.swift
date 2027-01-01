@@ -462,7 +462,8 @@ struct ForecastSection: View {
             Text(label)
                 .font(.caption)
                 .fontWeight(.medium)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundColor(.appPrimary)
         .padding(.horizontal, Theme.Spacing.sm + 2)

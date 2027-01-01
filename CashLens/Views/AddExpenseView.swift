@@ -4,6 +4,28 @@ import PhotosUI
 struct AddExpenseView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Sheet height, used to tighten the form on short phones so the
+    /// category names stay above the save button.
+    @State private var sheetHeight: CGFloat = 0
+    private var isShortSheet: Bool { sheetHeight > 0 && sheetHeight < 740 }
+    /// Short phones at accessibility sizes still hid the date chips
+    /// under the save button after the first tightening pass.
+    private var tightAccessibilitySheet: Bool {
+        isShortSheet && dynamicTypeSize.isAccessibilitySize
+    }
+    private var categoryIconSide: CGFloat {
+        if isShortSheet && dynamicTypeSize.isAccessibilitySize { return 44 }
+        if isShortSheet { return 48 }
+        return 56
+    }
+    private var heroAmountSize: CGFloat {
+        if isShortSheet { return dynamicTypeSize.isAccessibilitySize ? 40 : 46 }
+        return 72
+    }
+    private var heroSymbolSize: CGFloat {
+        isShortSheet ? 32 : 44
+    }
     /// Held as a plain reference so `@Published` bursts on `expenses` /
     /// totals do not rebuild this form. Body only reads `currencySymbol`
     /// and `tagStats` (passed as values); CRUD still goes through here.
@@ -184,6 +206,10 @@ struct AddExpenseView: View {
         case title
         case notes
     }
+    /// Title field frame in screen coordinates. A floating decimal pad
+    /// delivers the dismiss touch to the keyboard window, so the form
+    /// matches that point against this frame and focuses the title.
+    @State private var titleFieldFrame: CGRect = .zero
     
     // Animation states
     // PERF: Removed `animateCircle` / `showForm` / `animateButton` —
@@ -380,6 +406,9 @@ struct AddExpenseView: View {
         // App-wide sheet convention: visible grab handle on every
         // custom-chrome sheet, with the header giving it clear air.
         .presentationDragIndicator(.visible)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { sheetHeight = $0 }
         .confirmationDialog("Possible duplicate", isPresented: $showingDuplicateConfirmation, titleVisibility: .visible) {
             Button("Save anyway", role: .destructive) {
                 HapticManager.shared.warning()
@@ -419,6 +448,13 @@ struct AddExpenseView: View {
         }
         .onDisappear {
             flushPendingSheetPublish()
+        }
+        .background {
+            WindowTapProbe { point in
+                // A floating-pad dismiss touch never reaches the title
+                // field. If that touch landed on the title, focus it.
+                focusTitleIfTouchLandedThere(point)
+            }
         }
         .onChange(of: title) { _, _ in
             if !isEditing {
@@ -469,7 +505,7 @@ struct AddExpenseView: View {
                 .disabled(templateNameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Saved templates appear above the form for one-tap reuse.")
+            Text("Saved templates appear in the Templates button at the top of this screen.")
         }
         // MARK: Receipt Scanner — sheets, covers, and pipeline hooks
         //
@@ -560,7 +596,7 @@ struct AddExpenseView: View {
         .alert("About Templates", isPresented: $showingTemplatesInfo) {
             Button("Got it", role: .cancel) { }
         } message: {
-            Text("Templates are saved presets for expenses you log often — like 'Morning coffee · $4 · Food'.\n\n• Tap a chip to fill the form (your typed values are kept).\n• Long-press to remove a chip.\n• Use the 'Save preset' button at the top of this screen to save the current entry as a new template.")
+            Text("Templates are saved presets for expenses you log often — like 'Morning coffee · $4 · Food'.\n\n• Open Templates at the top of this screen and tap one to fill the form (your typed values are kept).\n• Long-press a template to remove it.\n• Use the Save preset button at the top of this screen to save the current entry as a new template.")
         }
         .alert(
             "Delete template?",
@@ -640,7 +676,7 @@ struct AddExpenseView: View {
     // clear the choice. Default state reads "Add payment".
 
     private var heroAmountTile: some View {
-        VStack(spacing: Theme.Spacing.lg) {
+        VStack(spacing: isShortSheet ? Theme.Spacing.sm : Theme.Spacing.lg) {
             paymentSelectorPill
             heroAmountEyebrow
             heroAmountValueRow
@@ -657,8 +693,8 @@ struct AddExpenseView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, Theme.Spacing.xl)
-        .padding(.bottom, Theme.Spacing.xxl)
+        .padding(.top, isShortSheet ? Theme.Spacing.xs : Theme.Spacing.xl)
+        .padding(.bottom, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xxl)
         .contentShape(Rectangle())
         .onTapGesture {
             HapticManager.shared.lightTap()
@@ -798,17 +834,17 @@ struct AddExpenseView: View {
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
                 .opacity(0.001)
-                .frame(maxWidth: .infinity, minHeight: 80)
+                .frame(maxWidth: .infinity, minHeight: tightAccessibilitySheet ? 44 : (isShortSheet ? 48 : 80))
                 .allowsHitTesting(false)
 
             // Visible display — symbol + digit + ghost-symbol mirror.
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(currencySymbol)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.system(size: heroSymbolSize, weight: .bold, design: .rounded))
                     .foregroundColor(isRefund ? .green : .appPrimary)
 
                 Text(displayAmount)
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .font(.system(size: heroAmountSize, weight: .bold, design: .rounded))
                     .foregroundColor(isRefund ? .green : displayAmount == "0" ? .primary.opacity(0.25) : .primary)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -818,7 +854,7 @@ struct AddExpenseView: View {
                 // Ghost mirror — same font/size as the leading currency
                 // symbol but invisible. Optically centres the digit.
                 Text(currencySymbol)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.system(size: heroSymbolSize, weight: .bold, design: .rounded))
                     .foregroundColor(.clear)
                     .accessibilityHidden(true)
             }
@@ -863,6 +899,19 @@ struct AddExpenseView: View {
         .accessibilityLabel(isRefund ? "Refund mode on. Tap to mark as expense." : "Mark as refund")
     }
 
+    /// iPadOS delivers the tap that dismisses the floating decimal pad
+    /// to the keyboard window, so the title field never receives it.
+    /// If that tap landed on the title, focus the title anyway.
+    private func focusTitleIfTouchLandedThere(_ point: CGPoint) {
+        guard titleFieldFrame != .zero else { return }
+        let hitTarget = titleFieldFrame.insetBy(dx: -8, dy: -12)
+        guard hitTarget.contains(point) else { return }
+        DispatchQueue.main.async {
+            showingKeyboard = true
+            focusedField = .title
+        }
+    }
+
     // MARK: - v3 Compact Title Field
     //
     // No chunky 18pt label — just a placeholder-driven input. Smart
@@ -879,6 +928,11 @@ struct AddExpenseView: View {
                 .padding(.vertical, Theme.Spacing.lg)
                 .fieldCard(isFocused: focusedField == .title)
                 .contentShape(Rectangle())
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { frame in
+                    titleFieldFrame = frame
+                }
                 .onTapGesture {
                     showingKeyboard = true
                     focusedField = .title
@@ -963,11 +1017,18 @@ struct AddExpenseView: View {
     // ~100pt single row — the user can flick to see more, and the
     // most-used ones are always within the first viewport.
 
+    /// 70pt fits the default category names. At accessibility sizes
+    /// those names scaled up and clipped inside the cell, so the cell
+    /// grows with the text.
+    private var categoryCellWidth: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? 120 : 70
+    }
+
     private var smartCategoryRow: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             HStack {
                 Text("Category")
-                    .font(.caption.weight(.semibold))
+                    .font(tightAccessibilitySheet ? .system(size: 12, weight: .semibold) : .caption.weight(.semibold))
                     .foregroundColor(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.6)
@@ -995,12 +1056,12 @@ struct AddExpenseView: View {
                         ForEach(categoryEntries) { entry in
                             switch entry {
                             case .defaultCat(let category):
-                                categoryGridCell(category).frame(width: 70).id(entry.id)
+                                categoryGridCell(category).frame(width: categoryCellWidth).id(entry.id)
                             case .customCat(let category):
-                                customCategoryGridCell(category).frame(width: 70).id(entry.id)
+                                customCategoryGridCell(category).frame(width: categoryCellWidth).id(entry.id)
                             }
                         }
-                        browseCategoriesTile.frame(width: 70)
+                        browseCategoriesTile.frame(width: categoryCellWidth)
                     }
                     .padding(.horizontal, 2)
                     .padding(.vertical, Theme.Spacing.xs)
@@ -1128,7 +1189,7 @@ struct AddExpenseView: View {
                 ZStack {
                     Circle()
                         .fill(Color.forCategory(category.color).opacity(isSelected ? 0.30 : 0.18))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                     Image(systemName: category.icon)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Color.forCategory(category.color))
@@ -1164,7 +1225,7 @@ struct AddExpenseView: View {
                 ZStack {
                     Circle()
                         .fill(Color.forCategory(category.colorName).opacity(isSelected ? 0.30 : 0.18))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                     Image(systemName: category.icon)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Color.forCategory(category.colorName))
@@ -1200,7 +1261,7 @@ struct AddExpenseView: View {
                 ZStack {
                     Circle()
                         .fill(Color.appPrimary.opacity(0.10))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                         .overlay(
                             Circle().stroke(Color.appPrimary.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         )
@@ -1308,7 +1369,7 @@ struct AddExpenseView: View {
     // redundant, so the inline 4-pill row was removed.
 
     private var secondaryFieldsList: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xxxl) {
+        VStack(alignment: .leading, spacing: isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xxxl) {
             inlineDateField
             moreOptionsSection
         }
@@ -1328,7 +1389,7 @@ struct AddExpenseView: View {
     private var inlineDateField: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Text("Date")
-                .font(.caption.weight(.semibold))
+                .font(tightAccessibilitySheet ? .system(size: 12, weight: .semibold) : .caption.weight(.semibold))
                 .foregroundColor(.secondary)
                 .textCase(.uppercase)
                 .tracking(0.6)
@@ -1409,6 +1470,8 @@ struct AddExpenseView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Text(isCustom ? pickChipDateString(date) : "Pick a date")
                     .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .bold))
             }
@@ -1960,7 +2023,7 @@ struct AddExpenseView: View {
     /// stacked list.
     private var formScrollContent: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: Theme.Spacing.xxxl) {
+            VStack(spacing: isShortSheet ? Theme.Spacing.xs : Theme.Spacing.xxxl) {
                 if showingDraftRestored && !isEditing {
                     draftRestoredBanner
                 }
@@ -1971,7 +2034,7 @@ struct AddExpenseView: View {
                 secondaryFieldsList
             }
             .padding(.horizontal, Theme.Spacing.xxl)
-            .padding(.top, Theme.Spacing.lg)
+            .padding(.top, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.lg)
             .padding(.bottom, 60)
             .frame(maxWidth: .infinity, alignment: .leading)
         }

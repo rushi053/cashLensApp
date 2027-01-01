@@ -13,6 +13,7 @@ struct PillChip: View {
     var shape: Shape = .capsule
     var fullWidth: Bool = false
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     enum Shape {
         case capsule
@@ -29,7 +30,12 @@ struct PillChip: View {
                 Text(title)
                     .font(.subheadline)
                     .fontWeight(isSelected ? .semibold : .medium)
+                    // At accessibility sizes a chip can be as wide as
+                    // the phone. Keep the full name on one line and
+                    // scale it down rather than truncating or
+                    // hyphenating "Transportation".
                     .lineLimit(1)
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
             }
             .padding(.horizontal, Theme.Spacing.lg - 2)
             .padding(.vertical, Theme.Spacing.sm + 2)

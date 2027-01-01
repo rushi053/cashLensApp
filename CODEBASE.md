@@ -364,7 +364,7 @@ Fetch indexes: `byDate` (descending), `byId`, `byCategory`, `byCustomCategoryId`
 | `amount` | Double | No | 0.0 | Payment amount |
 | `currency` | String | No | — | Currency code |
 | `startDate` | Date | No | — | When subscription started |
-| `frequency` | String | No | — | Frequency rawValue (Daily/Weekly/Monthly/Quarterly/Yearly) |
+| `frequency` | String | No | — | Frequency rawValue (Daily/Weekly/Biweekly/Monthly/Quarterly/Yearly). Plain string — adding `Biweekly` needs no schema migration. |
 | `nextDueDate` | Date | No | — | Next payment date |
 | `category` | String | No | — | Category rawValue |
 | `customCategoryId` | UUID | Yes | — | Links to CustomCategoryEntity |
@@ -504,11 +504,14 @@ struct Subscription: Identifiable, Codable {
 
 **Nested Type:**
 
-- **`Frequency`** — Daily, Weekly, Monthly, Quarterly, Yearly. Each has `icon`, `description`, `daysInterval`.
+- **`Frequency`** — Daily, Weekly, Biweekly, Monthly, Quarterly, Yearly. Stored raw values are those names (`Biweekly` for every 14 calendar days, not twice a month). UI shows `displayName` (`Every 2 weeks` for biweekly). Each case has `icon`, `description`, `daysInterval`, and `monthlyEquivalent(of:)`.
+- **Monthly equivalent** — daily × 30, weekly × 4.33, biweekly × 4.33 / 2, monthly as-is, quarterly ÷ 3, yearly ÷ 12. Used by `SubscriptionViewModel.monthlyEquivalentAmount` and the monthly breakdown sheet.
 
 **Key Methods:**
-- `calculateNextDueDate(from:frequency:)` — Calendar-based date advancement
+- `calculateNextDueDate(from:frequency:)` — Calendar-based date advancement (biweekly adds 2 `.weekOfYear`, so local time survives DST)
+- `nextOccurrence(after:anchor:frequency:calendar:)` — first occurrence strictly after a date, anchored to `startDate`
 - `updateNextDueDate()` — Advances to next period
+- Older app versions that do not know `Biweekly` fall back to Monthly in `SubscriptionEntity.toSubscription()` (`Frequency(rawValue:) ?? .monthly`). JSON/CSV import on those versions rejects the unknown raw value instead.
 - `isDue` — True if `Date() >= nextDueDate && isActive`
 - `toExpense()` — Converts to `Expense` when marking as paid
 - `daysUntilNext` — Can be negative for overdue

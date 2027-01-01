@@ -47,6 +47,7 @@ enum PaywallContext {
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Compact height (iPhone landscape, short windows): the header
     /// goes horizontal (glyph beside the title) and the CTA leaves the
     /// scroll to sit in a pinned bottom bar, so the purchase button is
@@ -204,44 +205,56 @@ struct PaywallView: View {
             }
             .ignoresSafeArea()
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: Theme.Spacing.xxl) {
-                    headerSection
-                        .modifier(SectionEntrance(order: 0, animate: entranceState))
-                    if let spotlight {
-                        spotlightCard(spotlight)
-                            .modifier(SectionEntrance(order: 1, animate: entranceState))
-                    }
-                    featuresSection
-                        .modifier(SectionEntrance(order: 2, animate: entranceState))
-                    pricingSection
-                        .modifier(SectionEntrance(order: 3, animate: entranceState))
-                    if !isCompactHeight {
-                        ctaSection
-                            .modifier(SectionEntrance(order: 4, animate: entranceState))
-                    }
-                    restoreAndTerms
-                        .modifier(SectionEntrance(order: 5, animate: entranceState))
+            // Close sits above the scroll view, not inside it, so a
+            // plan price can never slide under the button and the
+            // button stays hittable after the feature list moves.
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    SheetCloseButton(action: { dismiss() })
                 }
                 .padding(.horizontal, Theme.Spacing.xl)
-                // Breathing room below the sheet's grab-handle zone.
-                .padding(.top, Theme.Spacing.lg)
-                .padding(.bottom, 40)
-                // Regular width (full-screen iPad / Duo inner): keep
-                // the plan cards and copy at a readable measure.
-                .readableColumn(maxWidth: 640)
-            }
-            // Compact height: the CTA is pinned below the scroll so the
-            // exact charge and the purchase button never leave the
-            // screen. `safeAreaInset` also insets the scroll content,
-            // so the terms block still scrolls fully into view.
-            .safeAreaInset(edge: .bottom) {
-                if isCompactHeight {
-                    ctaSection
-                        .padding(.horizontal, Theme.Spacing.xl)
-                        .padding(.vertical, Theme.Spacing.sm)
-                        .readableColumn(maxWidth: 640)
-                        .background(.bar)
+                .padding(.top, Theme.Spacing.md)
+                .padding(.bottom, Theme.Spacing.sm)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: Theme.Spacing.xxl) {
+                        headerSection
+                            .modifier(SectionEntrance(order: 0, animate: entranceState))
+                        if let spotlight {
+                            spotlightCard(spotlight)
+                                .modifier(SectionEntrance(order: 1, animate: entranceState))
+                        }
+                        featuresSection
+                            .modifier(SectionEntrance(order: 2, animate: entranceState))
+                        pricingSection
+                            .modifier(SectionEntrance(order: 3, animate: entranceState))
+                        if !isCompactHeight {
+                            ctaSection
+                                .modifier(SectionEntrance(order: 4, animate: entranceState))
+                        }
+                        restoreAndTerms
+                            .modifier(SectionEntrance(order: 5, animate: entranceState))
+                    }
+                    .padding(.horizontal, Theme.Spacing.xl)
+                    .padding(.top, Theme.Spacing.sm)
+                    .padding(.bottom, 40)
+                    // Regular width (full-screen iPad / Duo inner): keep
+                    // the plan cards and copy at a readable measure.
+                    .readableColumn(maxWidth: 640)
+                }
+                // Compact height: the CTA is pinned below the scroll so the
+                // exact charge and the purchase button never leave the
+                // screen. `safeAreaInset` also insets the scroll content,
+                // so the terms block still scrolls fully into view.
+                .safeAreaInset(edge: .bottom) {
+                    if isCompactHeight {
+                        ctaSection
+                            .padding(.horizontal, Theme.Spacing.xl)
+                            .padding(.vertical, Theme.Spacing.sm)
+                            .readableColumn(maxWidth: 640)
+                            .background(.bar)
+                    }
                 }
             }
 
@@ -308,15 +321,6 @@ struct PaywallView: View {
 
     private var headerSection: some View {
         VStack(spacing: Theme.Spacing.md) {
-            HStack {
-                Spacer()
-                // Shared close-button chrome (SheetCloseButton) so
-                // every sheet's X reads identically — and it's always
-                // reachable, never hidden or delayed.
-                SheetCloseButton(action: { dismiss() })
-            }
-            .padding(.bottom, Theme.Spacing.md)
-
             if isCompactHeight {
                 // Landscape: glyph beside the copy saves ~90pt of
                 // height so the plan cards land above the fold.
@@ -441,32 +445,49 @@ struct PaywallView: View {
     }
 
     private func featureRow(icon: String, title: String, subtitle: String) -> some View {
-        HStack(spacing: Theme.Spacing.md + 2) {
-            ZStack {
-                Circle()
-                    .fill(Color.appPrimary.opacity(0.12))
-                    .frame(width: featureMedallion, height: featureMedallion)
-                Image(systemName: icon)
-                    .font(.system(size: featureGlyph, weight: .semibold))
-                    .foregroundColor(.appPrimary)
+        let iconView = ZStack {
+            Circle()
+                .fill(Color.appPrimary.opacity(0.12))
+                .frame(width: featureMedallion, height: featureMedallion)
+            Image(systemName: icon)
+                .font(.system(size: featureGlyph, weight: .semibold))
+                .foregroundColor(.appPrimary)
+        }
+        let copy = VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(Theme.Typography.rowTitle)
+                .foregroundColor(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(subtitle)
+                .font(Theme.Typography.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let check = Image(systemName: "checkmark")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundColor(.appPrimary.opacity(0.7))
+
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // The icon and checkmark left too little width, so
+                // words such as "overspending" hyphenated mid-word.
+                // Stack the row and give the sentence the full width.
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                    HStack {
+                        iconView
+                        Spacer(minLength: 8)
+                        check
+                    }
+                    copy
+                }
+            } else {
+                HStack(spacing: Theme.Spacing.md + 2) {
+                    iconView
+                    copy
+                    Spacer(minLength: 8)
+                    check
+                }
             }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Theme.Typography.rowTitle)
-                    .foregroundColor(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(subtitle)
-                    .font(Theme.Typography.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "checkmark")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.appPrimary.opacity(0.7))
         }
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.vertical, Theme.Spacing.md)

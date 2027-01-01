@@ -138,4 +138,10 @@ struct Budget: Identifiable, Codable {
     }
 
     static let defaultAlertPercentages: [Double] = [0.8, 1.0]
+
+    /// "1 day left" / "3 days left". Callers that hide a zero count
+    /// keep doing that themselves; this only fixes the singular.
+    static func daysLeftPhrase(_ days: Int) -> String {
+        days == 1 ? "1 day left" : "\(days) days left"
+    }
 }

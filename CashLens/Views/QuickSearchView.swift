@@ -27,6 +27,7 @@ import SwiftUI
 /// groups and refund-aware net total, so `body` never walks the dataset.
 struct QuickSearchView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject var viewModel: ExpenseViewModel
     @EnvironmentObject var categoryViewModel: CategoryViewModel
 
@@ -49,7 +50,7 @@ struct QuickSearchView: View {
     /// ranked matches are grouped and rendered; the summary chip and net
     /// total still describe the full match set, and a footer tells the
     /// user how many are hidden. Matching and ranking are unchanged.
-    private static let maxRenderedResults = 200
+    nonisolated private static let maxRenderedResults = 200
     @State private var searchTask: Task<Void, Never>?
 
     /// Pre-lowered searchable fields for the whole dataset. Built
@@ -692,7 +693,7 @@ struct QuickSearchView: View {
     /// is non-nil the matched substring in the title is rendered in
     /// `appPrimary` so the user sees *why* a result matched.
     private func compactExpenseRow(expense: Expense, query: String?) -> some View {
-        HStack(spacing: Theme.Spacing.md) {
+        HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: Theme.Spacing.md) {
             ZStack {
                 Circle()
                     .fill(categoryColor(for: expense).opacity(0.18))
@@ -705,41 +706,73 @@ struct QuickSearchView: View {
             VStack(alignment: .leading, spacing: 3) {
                 highlightedTitle(expense.title, query: query)
 
-                HStack(spacing: 6) {
-                    Text(categoryName(for: expense))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                // The date stays on one line. On a narrow phone a tag
+                // beside a long category name squeezed both into
+                // "Educ…" and "#t…". Drop the tag before cutting the
+                // category, so the row still says what the expense was.
+                ViewThatFits(in: .horizontal) {
+                    searchMetadata(expense, includeTag: true)
+                    searchMetadata(expense, includeTag: false)
+                }
 
-                    Text("·")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    Text(expense.date, format: .dateTime.month(.abbreviated).day().year())
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    if let tags = expense.tags, !tags.isEmpty {
-                        Text("·")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TagChip(tags[0], style: .inline)
-                    }
+                // At accessibility sizes the amount no longer fits
+                // beside a large title, and the last digits were cut
+                // off the right edge. Put it under the title instead.
+                if dynamicTypeSize.isAccessibilitySize {
+                    searchAmount(expense)
                 }
             }
+            // The title is often shorter than the category line. Without
+            // this, the column sized itself to "Lunch" and "Education"
+            // became "Educ…" even though the date and amount left room.
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Spacer(minLength: Theme.Spacing.sm)
 
-            Text(viewModel.formattedAmount(expense.amount))
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundColor(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            if !dynamicTypeSize.isAccessibilitySize {
+                searchAmount(expense)
+            }
         }
         .padding(.vertical, Theme.Spacing.md)
         .padding(.horizontal, Theme.Spacing.md + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private func searchAmount(_ expense: Expense) -> some View {
+        Text(viewModel.formattedAmount(expense.amount))
+            .font(.system(size: 15, weight: .bold, design: .rounded))
+            .foregroundColor(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    private func searchMetadata(_ expense: Expense, includeTag: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(categoryName(for: expense))
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .layoutPriority(1)
+
+            Text("·")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Text(expense.date, format: .dateTime.month(.abbreviated).day().year())
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(2)
+
+            if includeTag, let tags = expense.tags, !tags.isEmpty {
+                Text("·")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                TagChip(tags[0], style: .inline)
+            }
+        }
     }
 
     /// Renders the expense title with the matched substring tinted in

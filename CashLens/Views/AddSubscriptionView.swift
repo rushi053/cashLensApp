@@ -20,9 +20,29 @@ import SwiftUI
 /// - **Reminder** lives inside More options instead of Receipt.
 struct AddSubscriptionView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject var expenseViewModel: ExpenseViewModel
     @EnvironmentObject var categoryViewModel: CategoryViewModel
     @ObservedObject var subscriptionViewModel: SubscriptionViewModel
+    /// Sheet height, used to tighten the form on short phones so the
+    /// category names and the start date stay above the save button.
+    @State private var sheetHeight: CGFloat = 0
+    private var isShortSheet: Bool { sheetHeight > 0 && sheetHeight < 740 }
+    /// Short phones at accessibility sizes still hid the start date
+    /// under the save button after the first tightening pass.
+    private var tightAccessibilitySheet: Bool {
+        isShortSheet && dynamicTypeSize.isAccessibilitySize
+    }
+    /// Short sheets also drop the hero a step so the date row is not
+    /// pushed under the save button. Accessibility sizes keep a
+    /// slightly larger figure so the amount stays easy to read.
+    private var heroAmountSize: CGFloat {
+        if isShortSheet { return dynamicTypeSize.isAccessibilitySize ? 40 : 46 }
+        return 72
+    }
+    private var heroSymbolSize: CGFloat {
+        isShortSheet ? 32 : 44
+    }
 
     // MARK: - State
 
@@ -138,6 +158,9 @@ struct AddSubscriptionView: View {
         .sheet(isPresented: $showingDatePicker) {
             startDatePickerSheet
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { sheetHeight = $0 }
     }
 
     // MARK: - Header (shared SheetHeader convention)
@@ -180,7 +203,7 @@ struct AddSubscriptionView: View {
 
     private var formScrollContent: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: Theme.Spacing.xxxl) {
+            VStack(spacing: isShortSheet ? Theme.Spacing.xs : Theme.Spacing.xxxl) {
                 heroAmountTile
                 compactNameField
                 smartCategoryRow
@@ -188,7 +211,7 @@ struct AddSubscriptionView: View {
                 moreOptionsSection
             }
             .padding(.horizontal, Theme.Spacing.xxl)
-            .padding(.top, Theme.Spacing.lg)
+            .padding(.top, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.lg)
             .padding(.bottom, 60)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -201,24 +224,28 @@ struct AddSubscriptionView: View {
     // MARK: - Hero amount tile (twin of AddExpense)
 
     private var heroAmountTile: some View {
-        VStack(spacing: Theme.Spacing.lg) {
+        VStack(spacing: isShortSheet ? Theme.Spacing.sm : Theme.Spacing.lg) {
             frequencySelectorPill
             heroAmountEyebrow
             heroAmountValueRow
 
             // Inline "Next:" preview under the hero so the user can
             // see exactly what their billing schedule means without
-            // opening the date picker.
+            // opening the date picker. On a short sheet at large text
+            // the preview used to wrap to three tall lines and push
+            // the name field under the save button.
             Text(nextPreviewText)
-                .font(.caption)
+                .font(tightAccessibilitySheet ? .system(size: 13) : .caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(tightAccessibilitySheet ? 1 : 3)
+                .minimumScaleFactor(tightAccessibilitySheet ? 0.6 : 0.8)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Theme.Spacing.xl)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, Theme.Spacing.xl)
-        .padding(.bottom, Theme.Spacing.xxl)
+        .padding(.top, isShortSheet ? Theme.Spacing.xs : Theme.Spacing.xl)
+        .padding(.bottom, isShortSheet ? Theme.Spacing.sm : Theme.Spacing.xxl)
         .contentShape(Rectangle())
         .onTapGesture {
             HapticManager.shared.lightTap()
@@ -238,9 +265,9 @@ struct AddSubscriptionView: View {
                     frequency = freq
                 } label: {
                     if frequency == freq {
-                        Label(freq.rawValue, systemImage: "checkmark")
+                        Label(freq.displayName, systemImage: "checkmark")
                     } else {
-                        Label(freq.rawValue, systemImage: freq.icon)
+                        Label(freq.displayName, systemImage: freq.icon)
                     }
                 }
             }
@@ -249,7 +276,7 @@ struct AddSubscriptionView: View {
                 Image(systemName: frequency.icon)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.appPrimary)
-                Text(frequency.rawValue)
+                Text(frequency.displayName)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.primary)
                 Image(systemName: "chevron.down")
@@ -261,7 +288,7 @@ struct AddSubscriptionView: View {
             .background(Capsule().fill(Color.primary.opacity(0.05)))
             .overlay(Capsule().stroke(Color.primary.opacity(0.10), lineWidth: 0.5))
         }
-        .accessibilityLabel("Billing frequency: \(frequency.rawValue). Tap to change.")
+        .accessibilityLabel("Billing frequency: \(frequency.displayName). Tap to change.")
     }
 
     private var heroAmountEyebrow: some View {
@@ -282,16 +309,16 @@ struct AddSubscriptionView: View {
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
                 .opacity(0.001)
-                .frame(maxWidth: .infinity, minHeight: 80)
+                .frame(maxWidth: .infinity, minHeight: tightAccessibilitySheet ? 44 : (isShortSheet ? 56 : 80))
                 .allowsHitTesting(false)
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(expenseViewModel.selectedCurrency.symbol)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.system(size: heroSymbolSize, weight: .bold, design: .rounded))
                     .foregroundColor(.appPrimary)
 
                 Text(displayAmount)
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
+                    .font(.system(size: heroAmountSize, weight: .bold, design: .rounded))
                     .foregroundColor(displayAmount == "0" ? .primary.opacity(0.25) : .primary)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -299,7 +326,7 @@ struct AddSubscriptionView: View {
                     .contentTransition(.numericText())
 
                 Text(expenseViewModel.selectedCurrency.symbol)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.system(size: heroSymbolSize, weight: .bold, design: .rounded))
                     .foregroundColor(.clear)
                     .accessibilityHidden(true)
             }
@@ -343,7 +370,7 @@ struct AddSubscriptionView: View {
             .focused($focusedField, equals: .name)
             .submitLabel(.next)
             .padding(.horizontal, Theme.Spacing.xl)
-            .padding(.vertical, Theme.Spacing.lg)
+            .padding(.vertical, isShortSheet ? Theme.Spacing.md : Theme.Spacing.lg)
             .fieldCard(isFocused: focusedField == .name)
             .contentShape(Rectangle())
             .onTapGesture { focusedField = .name }
@@ -351,11 +378,24 @@ struct AddSubscriptionView: View {
 
     // MARK: - Smart category row (twin of AddExpense)
 
+    private var categoryCellWidth: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? 120 : 70
+    }
+
+    /// Short sheets cannot fit the full category circle above the save
+    /// button. Accessibility sizes shrink it further so the names stay
+    /// visible and the reminder row is not sliced by the button.
+    private var categoryIconSide: CGFloat {
+        if isShortSheet && dynamicTypeSize.isAccessibilitySize { return 44 }
+        if isShortSheet { return 48 }
+        return 56
+    }
+
     private var smartCategoryRow: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             HStack {
                 Text("Category")
-                    .font(.caption.weight(.semibold))
+                    .font(tightAccessibilitySheet ? .system(size: 12, weight: .semibold) : .caption.weight(.semibold))
                     .foregroundColor(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.6)
@@ -382,12 +422,12 @@ struct AddSubscriptionView: View {
                     ForEach(sortedCategoryEntries) { entry in
                         switch entry {
                         case .defaultCat(let category):
-                            categoryGridCell(category).frame(width: 70)
+                            categoryGridCell(category).frame(width: categoryCellWidth)
                         case .customCat(let category):
-                            customCategoryGridCell(category).frame(width: 70)
+                            customCategoryGridCell(category).frame(width: categoryCellWidth)
                         }
                     }
-                    browseCategoriesTile.frame(width: 70)
+                    browseCategoriesTile.frame(width: categoryCellWidth)
                 }
                 .padding(.horizontal, 2)
                 .padding(.vertical, Theme.Spacing.xs)
@@ -446,7 +486,7 @@ struct AddSubscriptionView: View {
                 ZStack {
                     Circle()
                         .fill(Color.forCategory(category.color).opacity(isSelected ? 0.30 : 0.18))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                     Image(systemName: category.icon)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Color.forCategory(category.color))
@@ -481,7 +521,7 @@ struct AddSubscriptionView: View {
                 ZStack {
                     Circle()
                         .fill(Color.forCategory(category.colorName).opacity(isSelected ? 0.30 : 0.18))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                     Image(systemName: category.icon)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundColor(Color.forCategory(category.colorName))
@@ -514,7 +554,7 @@ struct AddSubscriptionView: View {
                 ZStack {
                     Circle()
                         .fill(Color.appPrimary.opacity(0.10))
-                        .frame(width: 56, height: 56)
+                        .frame(width: categoryIconSide, height: categoryIconSide)
                         .overlay(
                             Circle().stroke(Color.appPrimary.opacity(0.25),
                                             style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
@@ -601,7 +641,7 @@ struct AddSubscriptionView: View {
     private var inlineDateField: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Text("Start Date")
-                .font(.caption.weight(.semibold))
+                .font(tightAccessibilitySheet ? .system(size: 12, weight: .semibold) : .caption.weight(.semibold))
                 .foregroundColor(.secondary)
                 .textCase(.uppercase)
                 .tracking(0.6)
@@ -661,11 +701,13 @@ struct AddSubscriptionView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Text(isCustom ? pickChipDateString(startDate) : "Pick a date")
                     .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .bold))
             }
             .foregroundColor(isCustom ? .white : .primary)
-            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.horizontal, isShortSheet ? Theme.Spacing.md : Theme.Spacing.lg)
             .padding(.vertical, Theme.Spacing.sm + 2)
             .background(
                 Capsule().fill(isCustom ? Color.appPrimary : Color.primary.opacity(0.06))

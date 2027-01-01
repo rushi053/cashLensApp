@@ -122,6 +122,7 @@ struct ProfileView: View {
     /// unchanged iPhone column. `verticalSizeClass` feeds the DEBUG-only
     /// size-class readout in the Developer group.
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) var verticalSizeClass
     /// Measured content width for the one-vs-two-column decision on
     /// regular width. Never read on compact width.
@@ -418,35 +419,26 @@ struct ProfileView: View {
     }
 
     private var proActiveCard: some View {
-        HStack(spacing: Theme.Spacing.md + 2) {
-            ZStack {
-                Circle()
-                    .fill(Color.appPrimary.opacity(0.14))
-                    .frame(width: 44, height: 44)
-                Image(systemName: "crown.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.appPrimary)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // The Active badge left the title a narrow column, so
+                // "CashLens Pro" and "Active" hyphenated mid-word.
+                // Give the title the full width and put the badge below.
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                    HStack(alignment: .top, spacing: Theme.Spacing.md + 2) {
+                        proCrown
+                        proActiveCopy
+                    }
+                    proActiveBadge
+                }
+            } else {
+                HStack(spacing: Theme.Spacing.md + 2) {
+                    proCrown
+                    proActiveCopy
+                    Spacer()
+                    proActiveBadge
+                }
             }
-
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text("CashLens Pro")
-                    .font(Theme.Typography.rowTitle)
-                    .foregroundColor(.primary)
-                Text("All features unlocked")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
-            Text("Active")
-                .font(.caption)
-                .fontWeight(.bold)
-                .foregroundColor(.appPrimary)
-                .padding(.horizontal, Theme.Spacing.md)
-                .padding(.vertical, Theme.Spacing.xs + 2)
-                .background(Color.appPrimary.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .padding()
         .cardSurface(radius: Theme.Radius.hero)
@@ -454,6 +446,44 @@ struct ProfileView: View {
             RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
                 .stroke(Color.appPrimary.opacity(0.30), lineWidth: 1)
         )
+    }
+
+    private var proCrown: some View {
+        ZStack {
+            Circle()
+                .fill(Color.appPrimary.opacity(0.14))
+                .frame(width: 44, height: 44)
+            Image(systemName: "crown.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(.appPrimary)
+        }
+    }
+
+    private var proActiveCopy: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            WordSafeText("CashLens Pro")
+                .font(Theme.Typography.rowTitle)
+                .foregroundColor(.primary)
+                .minimumScaleFactor(0.6)
+            WordSafeText("All features unlocked")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var proActiveBadge: some View {
+        WordSafeText("Active")
+            .font(.caption)
+            .fontWeight(.bold)
+            .foregroundColor(.appPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, Theme.Spacing.md)
+            .padding(.vertical, Theme.Spacing.xs + 2)
+            .background(Color.appPrimary.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var proUpgradeCard: some View {
@@ -1105,7 +1135,9 @@ struct ProfileView: View {
             SettingsRow(
                 icon: "rectangle.split.2x1",
                 title: "Size classes",
-                subtitle: "\(sizeClassName(horizontalSizeClass)) width · \(sizeClassName(verticalSizeClass)) height · \(Int(largeScreenMeasuredWidth))pt measured",
+                subtitle: largeScreenMeasuredWidth > 0
+                    ? "\(sizeClassName(horizontalSizeClass)) width · \(sizeClassName(verticalSizeClass)) height · \(Int(largeScreenMeasuredWidth))pt measured"
+                    : "\(sizeClassName(horizontalSizeClass)) width · \(sizeClassName(verticalSizeClass)) height",
                 showsChevron: false,
                 style: .bare
             )
@@ -1282,57 +1314,49 @@ struct ProfileView: View {
         let backupCount = totalBackupCount
 
         return VStack(spacing: Theme.Spacing.lg) {
-            HStack(spacing: Theme.Spacing.xl) {
-                ZStack {
-                    Circle()
-                        .stroke(status.color.opacity(0.3), lineWidth: 4)
-                        .frame(width: 60, height: 60)
-
-                    Circle()
-                        .trim(from: 0, to: status.ringProgress)
-                        .stroke(status.color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .frame(width: 60, height: 60)
-                        .rotationEffect(.degrees(-90))
-
-                    Image(systemName: status.icon)
-                        .font(.system(size: 24))
-                        .foregroundColor(status.color)
+            if dynamicTypeSize.isAccessibilitySize {
+                // The ring left the copy a narrow column, so the subtitle
+                // truncated and the three stat titles hyphenated mid-word.
+                VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                    backupHealthRing(status)
+                    backupHealthCopy(status)
                 }
-
-                VStack(alignment: .leading, spacing: Theme.Spacing.xs + 2) {
-                    Text(status.title)
-                        .font(.headline)
-                        .foregroundColor(.primary)
-
-                    Text(status.subtitle)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .lineLimit(2)
-                        // Wrap at the final width: beside the ring and a
-                        // Spacer the text was measured one line tall and
-                        // truncated ("…device….") in a ~430pt column.
-                        .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(spacing: Theme.Spacing.xl) {
+                    backupHealthRing(status)
+                    backupHealthCopy(status)
+                    Spacer()
                 }
-
-                Spacer()
             }
 
             Divider()
 
-            HStack(spacing: 0) {
-                backupStatCell(
-                    title: "Last Backup",
-                    value: lastBackup.map(formatBackupDate) ?? "Never",
-                    isCritical: lastBackup == nil
-                )
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                    backupStatRow(
+                        title: "Last Backup",
+                        value: lastBackup.map(formatBackupDate) ?? "Never",
+                        isCritical: lastBackup == nil
+                    )
+                    backupStatRow(title: "Total Backups", value: "\(backupCount)")
+                    backupStatRow(title: "Expenses", value: "\(cachedExpenseCount)")
+                }
+            } else {
+                HStack(spacing: 0) {
+                    backupStatCell(
+                        title: "Last Backup",
+                        value: lastBackup.map(formatBackupDate) ?? "Never",
+                        isCritical: lastBackup == nil
+                    )
 
-                backupStatDivider
+                    backupStatDivider
 
-                backupStatCell(title: "Total Backups", value: "\(backupCount)")
+                    backupStatCell(title: "Total Backups", value: "\(backupCount)")
 
-                backupStatDivider
+                    backupStatDivider
 
-                backupStatCell(title: "Expenses", value: "\(cachedExpenseCount)")
+                    backupStatCell(title: "Expenses", value: "\(cachedExpenseCount)")
+                }
             }
 
             if status != .good {
@@ -1361,20 +1385,81 @@ struct ProfileView: View {
         .cardSurface(radius: Theme.Radius.chip)
     }
 
+    private func backupHealthRing(_ status: BackupHealthStatus) -> some View {
+        ZStack {
+            Circle()
+                .stroke(status.color.opacity(0.3), lineWidth: 4)
+                .frame(width: 60, height: 60)
+
+            Circle()
+                .trim(from: 0, to: status.ringProgress)
+                .stroke(status.color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .frame(width: 60, height: 60)
+                .rotationEffect(.degrees(-90))
+
+            Image(systemName: status.icon)
+                .font(.system(size: 24))
+                .foregroundColor(status.color)
+        }
+    }
+
+    private func backupHealthCopy(_ status: BackupHealthStatus) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs + 2) {
+            WordSafeText(status.title)
+                .font(.headline)
+                .foregroundColor(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            WordSafeText(status.subtitle)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                // Wrap at the final width: beside the ring and a
+                // Spacer the text was measured one line tall and
+                // truncated ("…device….") in a ~430pt column.
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func backupStatCell(title: String, value: String, isCritical: Bool = false) -> some View {
         VStack(spacing: Theme.Spacing.xs) {
-            Text(title)
+            WordSafeText(title)
                 .font(.caption2)
                 .foregroundColor(.secondary)
                 .textCase(.uppercase)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.6)
 
-            Text(value)
+            WordSafeText(value)
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundColor(isCritical ? .red : .primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func backupStatRow(title: String, value: String, isCritical: Bool = false) -> some View {
+        // A side-by-side row still left "BACKUP" and "EXPENSES" narrower
+        // than one word, so the letters wrapped. Give each label the
+        // full card width and put the value underneath.
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            WordSafeText(title)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .textCase(.uppercase)
+                .fixedSize(horizontal: false, vertical: true)
+            WordSafeText(value)
+                .font(.headline)
+                .foregroundColor(isCritical ? .red : .primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var backupStatDivider: some View {

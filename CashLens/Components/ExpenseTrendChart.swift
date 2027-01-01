@@ -42,6 +42,7 @@ struct ExpenseTrendChart: View {
     /// Regular width (iPad, Duo inner) gets denser axis labels and a
     /// roomier empty state. Size class, never device idiom.
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var isWide: Bool { horizontalSizeClass == .regular }
 
     /// Height clamps, shared by the chart and its empty state so the
@@ -163,7 +164,7 @@ struct ExpenseTrendChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: isWide ? 10 : 6)) { value in
+            AxisMarks(values: .automatic(desiredCount: axisLabelCount)) { value in
                 AxisValueLabel {
                     if let date = value.as(Date.self) {
                         Text(formatDate(date))
@@ -218,6 +219,13 @@ struct ExpenseTrendChart: View {
     }
 
     // MARK: - Formatting
+
+    /// Accessibility sizes make "14 Dec" wide enough that six labels
+    /// collide on a phone. Three labels stay readable.
+    private var axisLabelCount: Int {
+        if dynamicTypeSize.isAccessibilitySize { return 3 }
+        return isWide ? 10 : 6
+    }
 
     private func formatDate(_ date: Date) -> String {
         switch timeFrame {

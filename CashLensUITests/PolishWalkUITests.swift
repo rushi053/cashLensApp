@@ -36,6 +36,10 @@ final class PolishWalkUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = true
+        // Calendar mode opens the editor as a sheet on compact width and
+        // as a side pane on regular width / landscape. The walk asserts
+        // the compact sheet, so start every case in portrait.
+        XCUIDevice.shared.orientation = .portrait
         let env = ProcessInfo.processInfo.environment
         deviceSlug = Self.slug(env["CL_DEVICE_SLUG"] ?? UIDevice.current.name)
         poseSlug = Self.slug(env["CL_POSE_SLUG"] ?? "")

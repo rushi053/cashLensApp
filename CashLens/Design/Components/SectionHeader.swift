@@ -10,6 +10,7 @@ struct SectionHeader<Trailing: View>: View {
     let title: String
     var style: Style = .section
     var trailing: () -> Trailing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     enum Style {
         case page
@@ -36,15 +37,27 @@ struct SectionHeader<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
-            Text(title)
-                .font(style.font)
-                .foregroundColor(.primary)
-
-            Spacer()
-
-            trailing()
+        // A long title beside a trailing label ("Spending Pattern" +
+        // "Daily view") wraps into a broken pair at accessibility
+        // sizes. Keep the single row when it fits; otherwise stack.
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                titleText
+                trailing()
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                titleText
+                Spacer()
+                trailing()
+            }
         }
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(style.font)
+            .foregroundColor(.primary)
     }
 }
 

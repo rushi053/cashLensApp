@@ -14,6 +14,7 @@ import SwiftUI
 /// month payload so re-rendering the grid is just a dictionary lookup.
 struct ExpenseCalendarView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject var viewModel: ExpenseViewModel
     @EnvironmentObject var categoryViewModel: CategoryViewModel
 
@@ -387,7 +388,13 @@ struct ExpenseCalendarView: View {
 
                 dotRow(for: snapshot)
 
-                if let amount = snapshot?.netTotal, amount > 0 {
+                // Seven columns on a phone cannot hold a scaled amount.
+                // At accessibility sizes the digits clipped inside the
+                // day cell. The day stays tappable, and the amount is
+                // still spoken and shown in the day summary.
+                if dynamicTypeSize.isAccessibilitySize {
+                    EmptyView()
+                } else if let amount = snapshot?.netTotal, amount > 0 {
                     Text(compactAmount(amount))
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .foregroundColor(amountColor(isSelected: isSelected))
@@ -399,7 +406,7 @@ struct ExpenseCalendarView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 56)
+            .frame(height: dynamicTypeSize.isAccessibilitySize ? 72 : 56)
             .background(
                 RoundedRectangle(cornerRadius: Theme.Radius.chip - 2, style: .continuous)
                     .fill(cellBackground(isSelected: isSelected, isToday: isToday))
@@ -505,8 +512,9 @@ struct ExpenseCalendarView: View {
             summaryPill(
                 icon: "calendar",
                 value: "\(monthAggregate.activeDays)",
-                label: "Active"
+                label: "Days"
             )
+            .accessibilityLabel("\(monthAggregate.activeDays) days with spending")
         }
     }
 
@@ -694,9 +702,9 @@ struct ExpenseCalendarView: View {
     }
 
     /// Resolves a per-expense category key (default-or-custom) into the
-    /// concrete dot color. Static so the detached task can call it without
-    /// touching MainActor state.
-    private static func colorForKey(_ key: String, customColors: [UUID: String]) -> Color {
+    /// concrete dot color. `nonisolated` so the detached recompute task
+    /// can call it without hopping back to the main actor.
+    nonisolated private static func colorForKey(_ key: String, customColors: [UUID: String]) -> Color {
         if key.hasPrefix("custom:") {
             let suffix = String(key.dropFirst("custom:".count))
             if let id = UUID(uuidString: suffix), let name = customColors[id] {

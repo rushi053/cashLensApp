@@ -71,6 +71,7 @@ struct TrendChartPager: View {
     /// Rank badge on the "Top days" rows — follows Dynamic Type so the
     /// digit never outgrows its box.
     @ScaledMetric(relativeTo: .caption2) private var rankBadgeSize: CGFloat = 18
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private let pageTitles = ["Over time", "By weekday", "Top days"]
 
@@ -99,9 +100,22 @@ struct TrendChartPager: View {
     /// Segmented pill row above the swipe area. Tapping a tab animates to that page
     /// and the underline pill slides via `matchedGeometryEffect` for a premium feel.
     private var pageTabBar: some View {
-        HStack(spacing: 0) {
-            ForEach(0..<pageTitles.count, id: \.self) { index in
-                pageTab(index: index)
+        // Three equal tabs cannot hold "Over time" / "By weekday" /
+        // "Top days" at accessibility sizes. Stack them so each label
+        // stays fully readable.
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 0) {
+                    ForEach(0..<pageTitles.count, id: \.self) { index in
+                        pageTab(index: index)
+                    }
+                }
+            } else {
+                HStack(spacing: 0) {
+                    ForEach(0..<pageTitles.count, id: \.self) { index in
+                        pageTab(index: index)
+                    }
+                }
             }
         }
         .padding(3)
@@ -133,11 +147,13 @@ struct TrendChartPager: View {
                     .font(.caption)
                     .fontWeight(.semibold)
                     .foregroundColor(isSelected ? .primary : .secondary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                     .minimumScaleFactor(0.85)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 30)
+            .frame(minHeight: 30)
+            .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 6 : 0)
         }
         .buttonStyle(.plain)
     }

@@ -386,7 +386,7 @@ struct BudgetMiniCard: View {
             "\(percentText) used"
         ]
         if progress.daysRemaining > 0 {
-            parts.append("\(progress.daysRemaining) days left")
+            parts.append(Budget.daysLeftPhrase(progress.daysRemaining))
         }
         switch progress.status {
         case .safe:     parts.append("On track")

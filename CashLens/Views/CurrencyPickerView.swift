@@ -436,6 +436,8 @@ struct CurrencyPickerView: View {
                         Text(currency.symbol)
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.tertiarySystemBackground)
