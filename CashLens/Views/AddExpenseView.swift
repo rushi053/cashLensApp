@@ -53,6 +53,13 @@ struct AddExpenseView: View {
     @State private var notes: String
     @State private var tags: [String]
     @State private var isRefund: Bool
+    /// Purchase this refund points at. Nil means unlinked.
+    @State private var refundOfExpenseID: UUID?
+    @State private var showingRefundPicker = false
+    @State private var showingSplitSheet = false
+    @State private var splitDraft = SplitDraft()
+    @State private var splitDraftActive = false
+    @State private var splitAmountAlert = false
     /// Optional payment instrument. Free for everyone — capturing this is
     /// frictionless data; the Pro analytics donut on Statistics is what
     /// users upgrade for.
@@ -293,6 +300,7 @@ struct AddExpenseView: View {
         _notes = State(initialValue: "")
         _tags = State(initialValue: [])
         _isRefund = State(initialValue: false)
+        _refundOfExpenseID = State(initialValue: nil)
         _paymentMethod = State(initialValue: nil)
         // Drafts deliberately don't persist receipt paths — restoring a
         // receipt across app launches would mean keeping the file on
@@ -343,13 +351,15 @@ struct AddExpenseView: View {
         // currency symbol twice (once as the leading badge, once
         // baked into the digit text). Reducing to "12.00" keeps the
         // input field plain and lets the hero own the formatting.
-        _amount = State(initialValue: Self.sanitizeIncomingAmount(amount))
+        let plainAmount = Self.sanitizeIncomingAmount(amount)
+        _amount = State(initialValue: plainAmount)
         _date = State(initialValue: date)
         _selectedCategory = State(initialValue: selectedCategory)
         _selectedCustomCategoryId = State(initialValue: selectedCustomCategoryId)
         _notes = State(initialValue: notes)
         _tags = State(initialValue: tags)
         _isRefund = State(initialValue: isRefund)
+        _refundOfExpenseID = State(initialValue: viewModel.expenses.first(where: { $0.id == expenseId })?.refundOfExpenseID)
         _paymentMethod = State(initialValue: paymentMethod)
         _receiptImagePath = State(initialValue: receiptImagePath)
         // Capture the path the row started with. Used in the form's
@@ -578,6 +588,7 @@ struct AddExpenseView: View {
             // changes is a cheap no-op.
             await loadReceiptImage(for: receiptImagePath)
             restoreDraftIfPresent()
+            loadExistingSplitIfNeeded()
         }
         .sheet(isPresented: $showingTemplatesSheet) {
             templatesSheet
@@ -592,6 +603,35 @@ struct AddExpenseView: View {
             fieldEditorSheet(editor)
                 .presentationDetents(detents(for: editor))
                 .presentationDragIndicator(.visible)
+        }
+        // Present from the sheet root. A sheet attached inside the
+        // scrolling form does not appear, which left Refund for inert.
+        .sheet(isPresented: $showingSplitSheet) {
+            SplitSheetView(
+                viewModel: viewModel,
+                total: viewModel.parseAmount(amount) ?? 0,
+                allowsTrip: true,
+                draft: $splitDraft,
+                onDone: { splitDraftActive = true },
+                onRemove: {
+                    splitDraftActive = false
+                    splitDraft = SplitDraft()
+                }
+            )
+        }
+        .alert(SplitStrings.needAmount, isPresented: $splitAmountAlert) {
+            Button(SplitStrings.done, role: .cancel) {}
+        }
+        .sheet(isPresented: $showingRefundPicker) {
+            RefundLinkPicker(
+                expenses: viewModel.expenses,
+                refundDate: date,
+                refundID: expenseId,
+                selection: $refundOfExpenseID,
+                formattedAmount: viewModel.formattedAmount
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
         .alert("About Templates", isPresented: $showingTemplatesInfo) {
             Button("Got it", role: .cancel) { }
@@ -680,6 +720,7 @@ struct AddExpenseView: View {
             paymentSelectorPill
             heroAmountEyebrow
             heroAmountValueRow
+            splitSummaryChip
 
             if amountFilledFromReceipt {
                 filledFromReceiptChip
@@ -690,6 +731,9 @@ struct AddExpenseView: View {
                     .font(.caption)
                     .foregroundColor(.green.opacity(0.85))
                     .transition(.opacity)
+                refundForRow
+            } else if isEditing, let expenseId {
+                linkedRefundSummary(for: expenseId)
             }
         }
         .frame(maxWidth: .infinity)
@@ -789,21 +833,21 @@ struct AddExpenseView: View {
         .accessibilityLabel("Payment method: \(paymentMethod?.displayName ?? "None"). Tap to change.")
     }
 
-    /// Eyebrow row: centered uppercased label with the refund toggle
-    /// right-aligned. Uses a ZStack so the label stays optically
-    /// centered regardless of how wide the refund pill grows.
+    /// Eyebrow row: the amount label on the leading side, Split and
+    /// Refund on the trailing side. A centered label collided with the
+    /// Split pill on a regular iPhone width.
     private var heroAmountEyebrow: some View {
-        ZStack {
+        HStack(spacing: Theme.Spacing.sm) {
             Text(isRefund ? "REFUND AMOUNT" : "ENTER AMOUNT")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(isRefund ? .green : .secondary)
                 .tracking(1.4)
                 .contentTransition(.opacity)
-
-            HStack {
-                Spacer()
-                refundCornerToggle
-            }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: Theme.Spacing.sm)
+            splitCornerButton
+            refundCornerToggle
         }
         .padding(.horizontal, Theme.Spacing.xl)
     }
@@ -869,6 +913,74 @@ struct AddExpenseView: View {
         amount.isEmpty ? "0" : amount
     }
 
+    private var refundForRow: some View {
+        Button {
+            showingRefundPicker = true
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("Refund for")
+                        .foregroundColor(.primary)
+                        .fixedSize()
+                    Spacer()
+                    Text(refundLinkTitle)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Refund for")
+                        .foregroundColor(.primary)
+                    HStack {
+                        Text(refundLinkTitle)
+                            .foregroundColor(.secondary)
+                            .lineLimit(2)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .font(.subheadline)
+            .padding(.horizontal, Theme.Spacing.lg)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Refund for \(refundLinkTitle)")
+    }
+
+    private var refundLinkTitle: String {
+        guard let refundOfExpenseID,
+              let original = viewModel.expenses.first(where: { $0.id == refundOfExpenseID }) else {
+            return "None"
+        }
+        return original.title
+    }
+
+    @ViewBuilder
+    private func linkedRefundSummary(for expenseId: UUID) -> some View {
+        let refunds = RefundLinking.linkedRefunds(for: expenseId, in: viewModel.expenses)
+        if !refunds.isEmpty, let original = viewModel.expenses.first(where: { $0.id == expenseId }) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(refunds) { refund in
+                    Text("Refunded \(viewModel.formattedAmount(refund.amount)) · \(refund.title)")
+                        .font(.caption)
+                        .foregroundColor(.green)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Net \(viewModel.formattedAmount(RefundLinking.displayedNet(of: original, in: viewModel.expenses)))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.primary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Spacing.lg)
+        }
+    }
+
     /// Tiny corner toggle that flips the entry between expense and
     /// refund. Subtle by design — most users will never tap this, but
     /// power users who track returns can flip an entry in two taps.
@@ -877,6 +989,7 @@ struct AddExpenseView: View {
             HapticManager.shared.selectionChanged()
             withAnimation(Theme.Motion.snappy) {
                 isRefund.toggle()
+                if !isRefund { refundOfExpenseID = nil }
             }
         } label: {
             HStack(spacing: 4) {
@@ -2707,6 +2820,8 @@ struct AddExpenseView: View {
             if template.isRefund && !isRefund {
                 isRefund = true
             }
+            // A template fills the amount and never copies a refund link.
+            refundOfExpenseID = nil
             // Payment method follows the same additive rule: only fill in
             // when the form has none, so a user who manually picked one
             // before tapping the chip keeps their choice.
@@ -3451,8 +3566,8 @@ struct AddExpenseView: View {
             return !title.isEmpty && parsedAmount != nil
         } else {
             // For new expenses, we need a non-empty title and a positive amount
-            return !title.isEmpty && 
-                   !amount.isEmpty && 
+            return !title.isEmpty &&
+                   !amount.isEmpty &&
                    (viewModel.parseAmount(amount) ?? 0) > 0
         }
     }
@@ -3528,6 +3643,8 @@ struct AddExpenseView: View {
                 paymentMethod,
                 receiptImagePath
             )
+            persistRefundLinkAfterEdit()
+            persistSplitAfterEdit()
 
             SaveConfirmationReporter.report(
                 message: "Updated \(viewModel.formattedAmount(amountValue)) · \(savedCategoryDisplayName)"
@@ -3621,6 +3738,158 @@ struct AddExpenseView: View {
     
     // MARK: - Actions
     
+    /// The edit callback predates refund links, so the parent writes
+    /// the other fields and this writes the link onto the saved row.
+    private var splitCornerButton: some View {
+        Button {
+            guard let value = viewModel.parseAmount(amount), value > 0 else {
+                splitAmountAlert = true
+                return
+            }
+            if isRefund, let original = refundOfExpenseID,
+               viewModel.expenses.first(where: { $0.id == original })?.isSplit == true {
+                return
+            }
+            showingSplitSheet = true
+            HapticManager.shared.lightTap()
+        } label: {
+            HStack(spacing: Theme.Spacing.xs) {
+                Image(systemName: "person.2")
+                    .font(.system(size: 11, weight: .bold))
+                Text(SplitStrings.pill)
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundColor(splitDraftActive ? .appPrimary : .secondary)
+            .padding(.horizontal, Theme.Spacing.sm)
+            .padding(.vertical, 5)
+            .background(
+                Capsule().fill(splitDraftActive ? Color.appPrimary.opacity(0.12) : Color.secondary.opacity(0.10))
+            )
+            .overlay(
+                Capsule().stroke(splitDraftActive ? Color.appPrimary.opacity(0.30) : Color.clear, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(splitDraftActive ? SplitStrings.splitWithA11y(count: splitDraft.includedRows.filter { $0.personID != nil }.count, share: splitShareText) : SplitStrings.splitOffA11y)
+    }
+
+    @ViewBuilder
+    private var splitSummaryChip: some View {
+        if isRefund, let original = refundOfExpenseID,
+           let purchase = viewModel.expenses.first(where: { $0.id == original }), purchase.isSplit {
+                Text(SplitStrings.splitLikeOriginal)
+                .font(Theme.Typography.caption.weight(.semibold))
+                .foregroundColor(.secondary)
+        } else if splitDraftActive {
+            Button {
+                showingSplitSheet = true
+            } label: {
+                Text(splitChipText)
+                    .font(Theme.Typography.caption.weight(.semibold))
+                    .foregroundColor(.appPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var splitShareText: String {
+        let total = viewModel.parseAmount(amount) ?? 0
+        let minor = SplitMath.minorUnits(total, digits: viewModel.splitDigits)
+        let participants = splitDraft.includedRows.map {
+            SplitMath.Participant(personID: $0.personID, sortIndex: $0.sortIndex, inputValue: Double($0.inputText), shares: $0.shares)
+        }
+        let your = SplitMath.allocate(mode: splitDraft.mode, totalMinor: minor, participants: participants, digits: viewModel.splitDigits)?
+            .first(where: { $0.personID == nil })?.amountMinor ?? 0
+        return viewModel.formattedMinor(your)
+    }
+
+    private var splitChipText: String {
+        let names = splitDraft.includedRows.filter { $0.personID != nil }.map(\.name).joined(separator: ", ")
+        let total = viewModel.parseAmount(amount) ?? 0
+        let minor = SplitMath.minorUnits(total, digits: viewModel.splitDigits)
+        let participants = splitDraft.includedRows.map {
+            SplitMath.Participant(personID: $0.personID, sortIndex: $0.sortIndex, inputValue: Double($0.inputText.replacingOccurrences(of: ",", with: ".")), shares: $0.shares)
+        }
+        let allocations = SplitMath.allocate(mode: splitDraft.mode, totalMinor: minor, participants: participants, digits: viewModel.splitDigits) ?? []
+        let your = allocations.first(where: { $0.personID == nil })?.amountMinor ?? 0
+        if let payer = splitDraft.payerPersonID {
+            let saved = expenseId.flatMap { id in viewModel.expenses.first { $0.id == id } }
+            let alreadyCounted = saved?.splitMode != nil && saved?.splitPayerPersonID == payer
+            let owed = SplitBalances.remainingOwedToPayer(
+                payerID: payer,
+                yourShareMinor: your,
+                expenseAlreadyCounted: alreadyCounted,
+                snapshot: viewModel.splitSnapshot,
+                digits: viewModel.splitDigits
+            )
+            return SplitStrings.pillOnFriend(
+                name: viewModel.personName(payer),
+                share: viewModel.formattedMinor(your),
+                owe: viewModel.formattedMinor(owed)
+            )
+        }
+        let owed = allocations.filter { $0.personID != nil }.reduce(Int64(0)) { $0 + $1.amountMinor }
+        return SplitStrings.pillOnYou(names: names, share: viewModel.formattedMinor(your), owed: viewModel.formattedMinor(owed))
+    }
+
+    private func loadExistingSplitIfNeeded() {
+        guard isEditing, let expenseId, let expense = viewModel.expenses.first(where: { $0.id == expenseId }),
+              let mode = expense.splitMode else { return }
+        splitDraftActive = true
+        splitDraft.mode = mode
+        splitDraft.payerPersonID = expense.splitPayerPersonID
+        splitDraft.groupID = expense.splitGroupID
+        let rows = viewModel.shares(for: expenseId)
+        splitDraft.rows = rows.map { share in
+            SplitDraftRow(
+                personID: share.personID,
+                name: viewModel.personName(share.personID),
+                included: true,
+                sortIndex: share.sortIndex,
+                inputText: share.inputValue.map { String($0) } ?? "",
+                shares: max(1, Int(share.inputValue ?? 1))
+            )
+        }
+        if !splitDraft.rows.contains(where: { $0.personID == nil }) {
+            splitDraft.rows.insert(SplitDraftRow(personID: nil, name: SplitStrings.you, included: false, sortIndex: 0, inputText: "", shares: 0), at: 0)
+        }
+    }
+
+    private func persistSplit(on expense: Expense) {
+        var saved = expense
+        if isRefund, let original = refundOfExpenseID,
+           viewModel.expenses.first(where: { $0.id == original })?.isSplit == true {
+            viewModel.rederiveLinkedRefunds(of: original)
+            return
+        }
+        if splitDraftActive {
+            _ = viewModel.applySplit(draft: splitDraft, to: &saved)
+        }
+    }
+
+    private func persistSplitAfterEdit() {
+        guard isEditing, let expenseId, var saved = viewModel.expenses.first(where: { $0.id == expenseId }) else { return }
+        if splitDraftActive {
+            _ = viewModel.applySplit(draft: splitDraft, to: &saved)
+        } else if saved.isSplit {
+            viewModel.removeSplit(from: expenseId)
+        } else {
+            _ = viewModel.recomputeSplitAfterAmountChange(saved)
+        }
+    }
+
+    private func persistRefundLinkAfterEdit() {
+        guard isEditing, let expenseId,
+              var saved = viewModel.expenses.first(where: { $0.id == expenseId }) else { return }
+        let link = isRefund ? refundOfExpenseID : nil
+        guard saved.refundOfExpenseID != link else { return }
+        saved.refundOfExpenseID = link
+        saved.isRefund = isRefund
+        viewModel.updateExpense(saved)
+    }
+
     private func addExpense() {
         guard let amountValue = viewModel.parseAmount(amount) else { return }
         
@@ -3642,7 +3911,8 @@ struct AddExpenseView: View {
             tags: tags.isEmpty ? nil : tags,
             isRefund: isRefund,
             paymentMethod: paymentMethod,
-            receiptImagePath: receiptImagePath
+            receiptImagePath: receiptImagePath,
+            refundOfExpenseID: isRefund ? refundOfExpenseID : nil
         )
         
         // Disk first (same `saveContext()` path as before). The
@@ -3652,6 +3922,7 @@ struct AddExpenseView: View {
         // timing is unchanged.
         let toastMessage = "Added \(viewModel.formattedAmount(amountValue)) to \(savedCategoryDisplayName)"
         if let saved = viewModel.persistNewExpenseDeferringPublish(newExpense) {
+            persistSplit(on: saved)
             clearDraft()
             pendingSheetPublish = PendingSheetPublish(expense: saved, toastMessage: toastMessage)
             schedulePendingPublishFallback()

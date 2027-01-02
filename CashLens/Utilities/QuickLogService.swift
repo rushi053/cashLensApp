@@ -369,7 +369,8 @@ enum QuickLogService {
             guard let rows = try? context.fetch(request) else { return }
             for row in rows {
                 guard row.amount.isFinite else { continue }
-                let signed = row.isRefund ? -row.amount : row.amount
+                let expense = row.toExpense()
+                let signed = expense.personalSignedAmount
                 month += signed
                 if let d = row.date, d >= startOfToday {
                     today += signed

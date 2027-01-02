@@ -45,6 +45,24 @@ struct Expense: Identifiable, Codable, Equatable {
     /// downgraded Pro user keeps viewing receipts they already attached.
     var receiptImagePath: String?
 
+    /// When this row is a refund, the purchase it refunds. Nil means
+    /// the refund is unlinked. Linking never changes `signedAmount`
+    /// or any total; it only ties the refund to the original for display.
+    var refundOfExpenseID: UUID?
+
+    /// Nil when this expense is not split. See `SplitInfo`.
+    var splitMode: SplitMode?
+    /// Nil means you paid. Set when a friend paid the bill.
+    var splitPayerPersonID: UUID?
+    /// Your share in minor units. Nil when the expense is not split.
+    var splitYourShareMinor: Int64?
+    /// Trip this split belongs to, if any.
+    var splitGroupID: UUID?
+    /// Full bill written only into a 2.4 backup. Not stored in Core Data.
+    var splitFullAmount: Double?
+
+    var isSplit: Bool { splitMode != nil }
+
     /// Refund-aware amount: positive for normal expenses, negative for
     /// refunds. Always use this when summing or averaging anything that
     /// the user thinks of as "spent". `amount` itself stays positive in
@@ -52,6 +70,24 @@ struct Expense: Identifiable, Codable, Equatable {
     /// glyph supplied by the UI when needed.
     var signedAmount: Double {
         isRefund ? -amount : amount
+    }
+
+    /// What this row contributes to your spending.
+    ///
+    /// Unsplit rows return `signedAmount` unchanged, with no rounding, so a
+    /// person who never splits sees the same totals as before. Split rows
+    /// return your share. Aggregation call sites that must use this value:
+    /// StatisticsCalculator, AdvancedStatsCalculator, SmartInsightsEngine,
+    /// ForecastEngine, MonthlyRecapEngine, WidgetSnapshotBuilder,
+    /// NotificationScheduler, BudgetViewModel, BudgetListView, TodayView,
+    /// AllExpensesView, StatisticsView, ExpenseCalendarView, QuickSearchView,
+    /// ExpenseTrendChart, ExpenseViewModel, QuickLogService, and
+    /// `Sequence.netTotal()`. Display of the full bill, CSV Amount, and
+    /// refund-link labels keep `signedAmount` / `amount`.
+    var personalSignedAmount: Double {
+        guard splitMode != nil, let minor = splitYourShareMinor else { return signedAmount }
+        let share = SplitMath.amount(fromMinor: minor, digits: currency.fractionDigits)
+        return isRefund ? -share : share
     }
 
     // MARK: - Codable (backward-compatible)
@@ -66,14 +102,22 @@ struct Expense: Identifiable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, title, amount, currency, date, category, notes
         case customCategoryId, isFromSubscription, subscriptionId, tags, isRefund
-        case paymentMethod, receiptImagePath
+        case paymentMethod, receiptImagePath, refundOfExpenseID
+        case splitMode, splitPayerPersonID, splitYourShareMinor, splitGroupID, splitFullAmount
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         self.title = try c.decode(String.self, forKey: .title)
-        self.amount = try c.decode(Double.self, forKey: .amount)
+        let storedAmount = try c.decode(Double.self, forKey: .amount)
+        // 2.4 writes `amount` as your share so a 2.3 reader stays honest,
+        // and puts the full bill in `splitFullAmount` for 2.4.
+        if let full = try c.decodeIfPresent(Double.self, forKey: .splitFullAmount) {
+            self.amount = full
+        } else {
+            self.amount = storedAmount
+        }
         self.currency = try c.decode(Currency.self, forKey: .currency)
         self.date = try c.decode(Date.self, forKey: .date)
         self.category = try c.decode(Category.self, forKey: .category)
@@ -93,6 +137,43 @@ struct Expense: Identifiable, Codable, Equatable {
         // Scanner. `decodeIfPresent` keeps every pre-existing JSON backup
         // valid; a missing key resolves to `nil` (no attached receipt).
         self.receiptImagePath = try c.decodeIfPresent(String.self, forKey: .receiptImagePath)
+        // Added in 2.4. Older backups omit the key and restore unlinked.
+        self.refundOfExpenseID = try c.decodeIfPresent(UUID.self, forKey: .refundOfExpenseID)
+        if let raw = try c.decodeIfPresent(String.self, forKey: .splitMode) {
+            self.splitMode = SplitMode(rawValue: raw)
+        } else {
+            self.splitMode = nil
+        }
+        self.splitPayerPersonID = try c.decodeIfPresent(UUID.self, forKey: .splitPayerPersonID)
+        self.splitYourShareMinor = try c.decodeIfPresent(Int64.self, forKey: .splitYourShareMinor)
+        self.splitGroupID = try c.decodeIfPresent(UUID.self, forKey: .splitGroupID)
+        self.splitFullAmount = try c.decodeIfPresent(Double.self, forKey: .splitFullAmount)
+    }
+
+    /// Omits split keys when the row is not split, so a backup from someone
+    /// who never splits does not grow new expense keys.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(title, forKey: .title)
+        try c.encode(amount, forKey: .amount)
+        try c.encode(currency, forKey: .currency)
+        try c.encode(date, forKey: .date)
+        try c.encode(category, forKey: .category)
+        try c.encodeIfPresent(notes, forKey: .notes)
+        try c.encodeIfPresent(customCategoryId, forKey: .customCategoryId)
+        try c.encode(isFromSubscription, forKey: .isFromSubscription)
+        try c.encodeIfPresent(subscriptionId, forKey: .subscriptionId)
+        try c.encodeIfPresent(tags, forKey: .tags)
+        try c.encode(isRefund, forKey: .isRefund)
+        try c.encodeIfPresent(paymentMethod, forKey: .paymentMethod)
+        try c.encodeIfPresent(receiptImagePath, forKey: .receiptImagePath)
+        try c.encodeIfPresent(refundOfExpenseID, forKey: .refundOfExpenseID)
+        try c.encodeIfPresent(splitMode, forKey: .splitMode)
+        try c.encodeIfPresent(splitPayerPersonID, forKey: .splitPayerPersonID)
+        try c.encodeIfPresent(splitYourShareMinor, forKey: .splitYourShareMinor)
+        try c.encodeIfPresent(splitGroupID, forKey: .splitGroupID)
+        try c.encodeIfPresent(splitFullAmount, forKey: .splitFullAmount)
     }
 
     /// Memberwise initialiser kept explicit because we now own a custom
@@ -111,7 +192,12 @@ struct Expense: Identifiable, Codable, Equatable {
         tags: [String]? = nil,
         isRefund: Bool = false,
         paymentMethod: PaymentMethod? = nil,
-        receiptImagePath: String? = nil
+        receiptImagePath: String? = nil,
+        refundOfExpenseID: UUID? = nil,
+        splitMode: SplitMode? = nil,
+        splitPayerPersonID: UUID? = nil,
+        splitYourShareMinor: Int64? = nil,
+        splitGroupID: UUID? = nil
     ) {
         self.id = id
         self.title = title
@@ -127,6 +213,12 @@ struct Expense: Identifiable, Codable, Equatable {
         self.isRefund = isRefund
         self.paymentMethod = paymentMethod
         self.receiptImagePath = receiptImagePath
+        self.refundOfExpenseID = isRefund ? refundOfExpenseID : nil
+        self.splitMode = splitMode
+        self.splitPayerPersonID = splitPayerPersonID
+        self.splitYourShareMinor = splitYourShareMinor
+        self.splitGroupID = splitGroupID
+        self.splitFullAmount = nil
     }
     
     enum Currency: String, CaseIterable, Codable {
@@ -465,6 +557,30 @@ extension Expense {
         if let pm = json["paymentMethod"] as? String {
             self.paymentMethod = PaymentMethod.tolerant(from: pm)
         }
+
+        if let link = json["refundOfExpenseID"] as? String {
+            self.refundOfExpenseID = UUID(uuidString: link)
+        } else {
+            self.refundOfExpenseID = nil
+        }
+        if let raw = json["splitMode"] as? String {
+            self.splitMode = SplitMode(rawValue: raw)
+        }
+        if let payer = json["splitPayerPersonID"] as? String {
+            self.splitPayerPersonID = UUID(uuidString: payer)
+        }
+        if let share = json["splitYourShareMinor"] as? Int64 {
+            self.splitYourShareMinor = share
+        } else if let share = json["splitYourShareMinor"] as? Int {
+            self.splitYourShareMinor = Int64(share)
+        }
+        if let group = json["splitGroupID"] as? String {
+            self.splitGroupID = UUID(uuidString: group)
+        }
+        if let full = json["splitFullAmount"] as? Double {
+            self.splitFullAmount = full
+            self.amount = full
+        }
     }
     
     init(fromCSV line: String) throws {
@@ -577,8 +693,21 @@ extension Expense {
             self.paymentMethod = PaymentMethod.tolerant(from: raw)
         }
 
+        // `Refund Of` is the optional trailing column added in 2.4.
+        if fields.count >= 12 {
+            let raw = parseCSVField(fields[11])
+            self.refundOfExpenseID = UUID(uuidString: raw)
+        } else {
+            self.refundOfExpenseID = nil
+        }
+
         self.isFromSubscription = false
         self.subscriptionId = nil
+        self.splitMode = nil
+        self.splitPayerPersonID = nil
+        self.splitYourShareMinor = nil
+        self.splitGroupID = nil
+        self.splitFullAmount = nil
     }
 }
 
@@ -588,6 +717,6 @@ extension Sequence where Element == Expense {
     /// the user thinks of the result as "how much I spent". For raw "how
     /// much money moved" totals (rare) sum `.amount` directly.
     func netTotal() -> Double {
-        reduce(0) { $0 + $1.signedAmount }
+        reduce(0) { $0 + $1.personalSignedAmount }
     }
 }

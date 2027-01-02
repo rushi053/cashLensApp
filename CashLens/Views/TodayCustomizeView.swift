@@ -15,13 +15,14 @@ enum TodaySectionID: String, CaseIterable, Identifiable {
     case weekStrip
     case recent
     case insight
+    case splits
 
     var id: String { rawValue }
 
     /// The default top-to-bottom order for users who never customize.
     /// Mirrors the pre-customization Today layout exactly.
     static let defaultOrder: [TodaySectionID] = [
-        .summary, .upcoming, .weekStrip, .recent, .insight
+        .summary, .splits, .upcoming, .weekStrip, .recent, .insight
     ]
 
     var title: String {
@@ -31,6 +32,7 @@ enum TodaySectionID: String, CaseIterable, Identifiable {
         case .weekStrip: return "This Week"
         case .recent:    return "Recent"
         case .insight:   return "Insight"
+        case .splits:    return SplitStrings.todaySplits
         }
     }
 
@@ -41,6 +43,7 @@ enum TodaySectionID: String, CaseIterable, Identifiable {
         case .weekStrip: return "Last 7 days at a glance"
         case .recent:    return "Your latest three expenses"
         case .insight:   return "One observation about your spending"
+        case .splits:    return SplitStrings.todayCardOpen
         }
     }
 
@@ -51,6 +54,7 @@ enum TodaySectionID: String, CaseIterable, Identifiable {
         case .weekStrip: return "chart.bar.xaxis"
         case .recent:    return "clock.arrow.circlepath"
         case .insight:   return "lightbulb"
+        case .splits:    return "person.2"
         }
     }
 

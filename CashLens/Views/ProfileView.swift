@@ -50,6 +50,7 @@ struct ProfileView: View {
     @State private var showingBudgetList = false
     @State private var showingSubscriptions = false
     @State private var showingCategories = false
+    @State private var showingSplits = false
     @State private var showingCurrencyPicker = false
     @State private var showingAboutSheet = false
     @State private var showingExportSheet = false
@@ -736,6 +737,12 @@ struct ProfileView: View {
             budgetManagementRow
             categoriesRow
             subscriptionsRow
+            splitsRow
+        }
+        .sheet(isPresented: $showingSplits) {
+            SplitsHomeView()
+                .environmentObject(viewModel)
+                .environmentObject(proManager)
         }
         .sheet(isPresented: $showingBudgetList) {
             BudgetListView()
@@ -777,6 +784,22 @@ struct ProfileView: View {
             HapticManager.shared.lightTap()
             showingSubscriptions = true
         }
+    }
+
+    private var splitsRow: some View {
+        SettingsRow(icon: "person.2", title: SplitStrings.splitsTitle, style: .bare) {
+            let owed = SplitBalances.owedToYou(in: viewModel.splitSnapshot, digits: viewModel.splitDigits)
+            if owed > 0 {
+                Text("\(viewModel.formattedMinor(owed)) owed to you")
+                    .font(Theme.Typography.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .onTapGesture {
+            HapticManager.shared.lightTap()
+            showingSplits = true
+        }
+        .accessibilityLabel(SplitStrings.splitsTitle)
     }
 
     /// Categories management — newly surfaced from Settings (the screen

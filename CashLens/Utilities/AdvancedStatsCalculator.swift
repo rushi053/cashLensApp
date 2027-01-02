@@ -180,7 +180,7 @@ enum AdvancedStatsCalculator {
         var totalsByMonth: [Date: Double] = [:]
         for expense in allExpenses where expense.date >= windowStart && expense.date < lastMonthExclusive {
             if let key = calendar.date(from: calendar.dateComponents([.year, .month], from: expense.date)) {
-                totalsByMonth[key, default: 0] += expense.signedAmount
+                totalsByMonth[key, default: 0] += expense.personalSignedAmount
             }
         }
 

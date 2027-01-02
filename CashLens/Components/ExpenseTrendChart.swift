@@ -325,7 +325,7 @@ extension ExpenseTrendChart {
         var groupedAmounts: [String: Double] = [:]
         for expense in expenses {
             let key = bucketKey(for: expense.date, timeFrame: timeFrame, calendar: calendar)
-            groupedAmounts[key, default: 0] += expense.signedAmount
+            groupedAmounts[key, default: 0] += expense.personalSignedAmount
         }
 
         var dates: [Date] = []

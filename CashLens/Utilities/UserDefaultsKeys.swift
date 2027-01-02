@@ -16,6 +16,8 @@ enum UserDefaultsKeys {
     static let defaultHomeTimeFrame = "defaultHomeTimeFrame"
     static let appearanceMode = "appearanceMode"
     static let userName = "userName"
+    /// Local UPI ID used only when the user shares a reminder. Never sent by the app.
+    static let myUPIID = "myUPIID"
     
     // MARK: - Summary Customization
     static let preferredSummaryCategories = "preferred_summary_categories"

@@ -38,6 +38,10 @@ struct ExpenseCard: View, Equatable {
     let categoryColorName: String
     let formattedAmount: String
     let style: Style
+    /// Sum of refunds linked to this purchase. Zero hides the indicator.
+    var linkedRefundTotal: Double = 0
+    /// Currency text for the refund total, used by VoiceOver.
+    var formattedLinkedRefund: String = ""
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     enum Style: Equatable {
@@ -76,7 +80,11 @@ struct ExpenseCard: View, Equatable {
         // Receipt presence drives the paperclip badge — include it in
         // the diff so attaching/detaching a receipt re-renders the row
         // without waiting for a navigation refresh.
-        lhs.expense.receiptImagePath == rhs.expense.receiptImagePath
+        lhs.expense.receiptImagePath == rhs.expense.receiptImagePath &&
+        lhs.linkedRefundTotal == rhs.linkedRefundTotal &&
+        lhs.formattedLinkedRefund == rhs.formattedLinkedRefund &&
+        lhs.expense.splitMode == rhs.expense.splitMode &&
+        lhs.expense.splitYourShareMinor == rhs.expense.splitYourShareMinor
     }
 
     var body: some View {
@@ -139,7 +147,7 @@ struct ExpenseCard: View, Equatable {
             categoryIconView
 
             VStack(alignment: .leading, spacing: 6) {
-                titleLine(lineLimit: 3)
+                titleLine(lineLimit: 3, badgesBelow: true)
                 categoryLine(noteLimit: 2)
                 if let tags = expense.tags, !tags.isEmpty {
                     tagsRow(tags: tags)
@@ -153,20 +161,57 @@ struct ExpenseCard: View, Equatable {
         }
     }
 
-    private func titleLine(lineLimit: Int) -> some View {
-        HStack(spacing: 6) {
-            Text(expense.title)
-                .font(Theme.Typography.rowTitle)
-                .foregroundColor(.primary)
-                .lineLimit(lineLimit)
-                .fixedSize(horizontal: false, vertical: true)
+    private func titleLine(lineLimit: Int, badgesBelow: Bool = false) -> some View {
+        let title = Text(expense.title)
+            .font(Theme.Typography.rowTitle)
+            .foregroundColor(.primary)
+            .lineLimit(lineLimit)
+            .fixedSize(horizontal: false, vertical: true)
 
+        return Group {
+            if badgesBelow {
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    if expense.isRefund || linkedRefundTotal > 0 || expense.receiptImagePath != nil || expense.isSplit {
+                        titleBadges
+                    }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    title
+                    titleBadges
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var titleBadges: some View {
+        HStack(spacing: 6) {
             if expense.isRefund {
                 refundBadge
+            } else if linkedRefundTotal > 0 {
+                Text("Refunded")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.green)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.green.opacity(0.14)))
+                    .accessibilityLabel(formattedLinkedRefund.isEmpty ? "Refunded" : "Refunded \(formattedLinkedRefund)")
             }
 
             if expense.receiptImagePath != nil {
                 receiptBadge
+            }
+
+            if expense.isSplit {
+                Image(systemName: "person.2")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.appPrimary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.appPrimary.opacity(0.14)))
+                    .accessibilityLabel(SplitStrings.activityBadge)
             }
         }
     }
@@ -208,12 +253,40 @@ struct ExpenseCard: View, Equatable {
     }
 
     private var amountText: some View {
-        Text(expense.isRefund ? "−\(formattedAmount)" : formattedAmount)
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .foregroundColor(expense.isRefund ? .green : .primary)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(expense.isRefund ? "−\(displayedAmount)" : displayedAmount)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundColor(expense.isRefund ? .green : .primary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            if expense.isSplit, expense.splitPayerPersonID == nil {
+                Text("\(SplitStrings.ofFullBill) \(formattedAmount)")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(splitAccessibilityAmount)
+    }
+
+    private var displayedAmount: String {
+        guard expense.isSplit, let minor = expense.splitYourShareMinor else { return formattedAmount }
+        let share = SplitMath.amount(fromMinor: minor, digits: expense.currency.fractionDigits)
+        let digits = expense.currency.fractionDigits
+        let number = MoneyFormat.decimalString(share, fractionDigits: digits, currencyCode: expense.currency.rawValue)
+        return "\(currencySymbol)\(number)"
+    }
+
+    private var splitAccessibilityAmount: String {
+        guard expense.isSplit else { return expense.isRefund ? "−\(formattedAmount)" : formattedAmount }
+        let share = displayedAmount
+        if expense.splitPayerPersonID == nil {
+            return "\(share), \(SplitStrings.ofFullBill) \(formattedAmount)"
+        }
+        return share
     }
 
     private func dateText(fixedWidth: Bool) -> some View {
@@ -329,6 +402,8 @@ extension ExpenseCard {
         self.currencySymbol = viewModel.currencySymbol
         self.formattedAmount = viewModel.formattedAmount(expense.amount)
         self.style = style
+        self.linkedRefundTotal = expense.isRefund ? 0 : RefundLinking.linkedRefundTotal(for: expense.id, in: viewModel.expenses)
+        self.formattedLinkedRefund = self.linkedRefundTotal > 0 ? viewModel.formattedAmount(self.linkedRefundTotal) : ""
 
         // Pre-compute category info to avoid lookups during render
         if expense.category == .custom, let customId = expense.customCategoryId,

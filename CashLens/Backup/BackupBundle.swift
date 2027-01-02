@@ -53,7 +53,7 @@ import UIKit
 /// **intentionally not** in the bundle — it would be misleading to restore.
 struct BackupBundle: Codable {
 
-    static let currentSchemaVersion = "2.0"
+    static let currentSchemaVersion = "2.1"
     static let minimumReaderVersion = "2.0"
 
     var schema: Schema
@@ -93,6 +93,10 @@ struct BackupBundle: Codable {
         var customCategories: [CustomCategory]
         var budgets: [CodableBudget]
         var deletedDefaultCategories: [String]
+        var people: [Person] = []
+        var splitShares: [SplitShare] = []
+        var settlements: [Settlement] = []
+        var splitGroups: [SplitGroup] = []
 
         static let empty = Payload(
             expenses: [],
@@ -108,6 +112,63 @@ struct BackupBundle: Codable {
                 && customCategories.isEmpty
                 && budgets.isEmpty
                 && deletedDefaultCategories.isEmpty
+                && people.isEmpty
+                && splitShares.isEmpty
+                && settlements.isEmpty
+                && splitGroups.isEmpty
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case expenses, subscriptions, customCategories, budgets, deletedDefaultCategories
+            case people, splitShares, settlements, splitGroups
+        }
+
+        init(
+            expenses: [Expense],
+            subscriptions: [Subscription],
+            customCategories: [CustomCategory],
+            budgets: [CodableBudget],
+            deletedDefaultCategories: [String],
+            people: [Person] = [],
+            splitShares: [SplitShare] = [],
+            settlements: [Settlement] = [],
+            splitGroups: [SplitGroup] = []
+        ) {
+            self.expenses = expenses
+            self.subscriptions = subscriptions
+            self.customCategories = customCategories
+            self.budgets = budgets
+            self.deletedDefaultCategories = deletedDefaultCategories
+            self.people = people
+            self.splitShares = splitShares
+            self.settlements = settlements
+            self.splitGroups = splitGroups
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            expenses = try c.decode([Expense].self, forKey: .expenses)
+            subscriptions = try c.decode([Subscription].self, forKey: .subscriptions)
+            customCategories = try c.decode([CustomCategory].self, forKey: .customCategories)
+            budgets = try c.decode([CodableBudget].self, forKey: .budgets)
+            deletedDefaultCategories = try c.decode([String].self, forKey: .deletedDefaultCategories)
+            people = try c.decodeIfPresent([Person].self, forKey: .people) ?? []
+            splitShares = try c.decodeIfPresent([SplitShare].self, forKey: .splitShares) ?? []
+            settlements = try c.decodeIfPresent([Settlement].self, forKey: .settlements) ?? []
+            splitGroups = try c.decodeIfPresent([SplitGroup].self, forKey: .splitGroups) ?? []
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(expenses, forKey: .expenses)
+            try c.encode(subscriptions, forKey: .subscriptions)
+            try c.encode(customCategories, forKey: .customCategories)
+            try c.encode(budgets, forKey: .budgets)
+            try c.encode(deletedDefaultCategories, forKey: .deletedDefaultCategories)
+            if !people.isEmpty { try c.encode(people, forKey: .people) }
+            if !splitShares.isEmpty { try c.encode(splitShares, forKey: .splitShares) }
+            if !settlements.isEmpty { try c.encode(settlements, forKey: .settlements) }
+            if !splitGroups.isEmpty { try c.encode(splitGroups, forKey: .splitGroups) }
         }
     }
 
@@ -122,6 +183,7 @@ struct BackupBundle: Codable {
         var appearanceMode: String?
         var preferredSummaryCategories: [String]?
         var notifications: NotificationPreferences?
+        var myUPIID: String?
 
         static let empty = Preferences()
 

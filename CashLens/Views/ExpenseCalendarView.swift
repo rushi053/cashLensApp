@@ -649,7 +649,7 @@ struct ExpenseCalendarView: View {
                 guard expense.date >= monthStart, expense.date < monthEnd else { continue }
                 guard expense.amount.isFinite else { continue }
                 let day = calendar.startOfDay(for: expense.date)
-                let signed = expense.signedAmount
+                let signed = expense.personalSignedAmount
                 amountsByDay[day, default: 0] += signed
                 countsByDay[day, default: 0] += 1
                 entriesByDay[day, default: []].append(expense)

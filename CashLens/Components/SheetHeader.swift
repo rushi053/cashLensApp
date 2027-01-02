@@ -105,8 +105,13 @@ struct SheetHeader<Trailing: View>: View {
             Text(title)
                 .font(.system(size: 17, weight: .bold))
                 .foregroundColor(.primary)
-                .lineLimit(1)
+                // A wide trailing action, such as Share summary, leaves too
+                // little room for a trip name on a narrow phone. Two lines
+                // keep the full title instead of cutting it off.
+                .lineLimit(2)
                 .minimumScaleFactor(0.85)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             if let subtitle {
                 Text(subtitle)
                     .font(.caption)

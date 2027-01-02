@@ -5,6 +5,10 @@ import CoreData
 
 class ExpenseViewModel: ObservableObject {
     @Published var expenses: [Expense] = []
+    @Published var people: [Person] = []
+    @Published var splitShares: [SplitShare] = []
+    @Published var settlements: [Settlement] = []
+    @Published var splitGroups: [SplitGroup] = []
     /// Phased-hydration marker. `false` while `expenses` holds only the
     /// synchronous launch window (recent rows); flips to `true` once
     /// `loadExpensesAsync()` has published the full table. Consumers
@@ -241,6 +245,7 @@ class ExpenseViewModel: ObservableObject {
         
         // Load initial data
         loadExpenses()
+        loadSplits()
         
         // Auto-select currency based on locale if not set
         autoSelectCurrencyIfNeeded()
@@ -513,7 +518,7 @@ class ExpenseViewModel: ObservableObject {
                     // headline amount on Home reflects "money actually
                     // spent" rather than "money moved". `signedAmount`
                     // returns -amount for refunds, +amount otherwise.
-                    let signed = expense.signedAmount
+                    let signed = expense.personalSignedAmount
 
                     total += signed
                     totalsByCategory[expense.category, default: 0] += signed

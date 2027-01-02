@@ -130,7 +130,7 @@ struct BiweeklySubscriptionTests {
     /// One in-memory store for the suite. Extra `PersistenceController`
     /// instances reload the same model and make `SubscriptionEntity.entity()`
     /// ambiguous under the hosted test runner.
-    private static let persistence = PersistenceController(inMemory: true)
+    static let persistence = PersistenceController(inMemory: true)
 
     private func day(_ y: Int, _ m: Int, _ d: Int, hour: Int = 10, calendar: Calendar = .current) -> Date {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!

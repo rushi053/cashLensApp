@@ -192,8 +192,8 @@ struct SubscriptionsView: View {
                     Text(yearlyFootprintLine)
                         .font(.footnote.weight(.medium))
                         .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.numericText())
                 }
             }
@@ -708,7 +708,10 @@ private struct MonthlySpendingBreakdownSheet: View {
     }
 
     private func monthlyEquivalent(for subscription: Subscription) -> (value: Double, formula: String) {
-        let value = subscription.frequency.monthlyEquivalent(of: subscription.amount)
+        let value = subscription.monthlyEquivalentAmount()
+        if subscription.hasCustomInterval {
+            return (value, subscription.scheduleLabel)
+        }
         switch subscription.frequency {
         case .daily:
             return (value, "\(currency.symbol)\(format(subscription.amount)) × 30")

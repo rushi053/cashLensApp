@@ -21,6 +21,18 @@ extension SubscriptionEntity {
         subscription.isActive = self.isActive
         subscription.reminderEnabled = self.reminderEnabled
         subscription.reminderDaysBefore = Int(self.reminderDaysBefore)
+        if let count = self.intervalCount?.intValue, let unit = self.intervalUnit {
+            subscription.applyCustomInterval(count: count, unit: unit)
+        }
+        if let raw = self.splitMode {
+            subscription.splitMode = SplitMode(rawValue: raw)
+        }
+        subscription.splitGroupID = self.splitGroupID
+        if let data = self.splitTemplate as? Data {
+            subscription.splitTemplate = try? JSONDecoder().decode([SplitTemplateEntry].self, from: data)
+        } else if let data = self.splitTemplate as? NSData {
+            subscription.splitTemplate = try? JSONDecoder().decode([SplitTemplateEntry].self, from: data as Data)
+        }
         
         return subscription
     }
@@ -42,6 +54,15 @@ extension SubscriptionEntity {
         entity.isActive = subscription.isActive
         entity.reminderEnabled = subscription.reminderEnabled
         entity.reminderDaysBefore = Int16(subscription.reminderDaysBefore)
+        entity.intervalCount = subscription.hasCustomInterval ? NSNumber(value: subscription.intervalCount ?? 0) : nil
+        entity.intervalUnit = subscription.hasCustomInterval ? subscription.intervalUnit : nil
+        entity.splitMode = subscription.splitMode?.rawValue
+        entity.splitGroupID = subscription.splitGroupID
+        if let template = subscription.splitTemplate, let data = try? JSONEncoder().encode(template) {
+            entity.splitTemplate = data as NSData
+        } else {
+            entity.splitTemplate = nil
+        }
         
         return entity
     }
@@ -60,6 +81,15 @@ extension SubscriptionEntity {
         self.isActive = subscription.isActive
         self.reminderEnabled = subscription.reminderEnabled
         self.reminderDaysBefore = Int16(subscription.reminderDaysBefore)
+        self.intervalCount = subscription.hasCustomInterval ? NSNumber(value: subscription.intervalCount ?? 0) : nil
+        self.intervalUnit = subscription.hasCustomInterval ? subscription.intervalUnit : nil
+        self.splitMode = subscription.splitMode?.rawValue
+        self.splitGroupID = subscription.splitGroupID
+        if let template = subscription.splitTemplate, let data = try? JSONEncoder().encode(template) {
+            self.splitTemplate = data as NSData
+        } else {
+            self.splitTemplate = nil
+        }
     }
 }
 

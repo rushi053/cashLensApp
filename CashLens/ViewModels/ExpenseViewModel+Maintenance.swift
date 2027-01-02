@@ -160,6 +160,8 @@ extension ExpenseViewModel {
             clearSuccessful = false
         }
         
+        clearSplitData()
+
         // 5. Clear Deleted Default Categories from UserDefaults
         UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.deletedDefaultCategories)
         print("✅ Cleared deleted default categories list")

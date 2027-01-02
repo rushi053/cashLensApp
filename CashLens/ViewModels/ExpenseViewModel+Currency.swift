@@ -29,6 +29,7 @@ extension ExpenseViewModel {
                 mutated[i].currency = newCurrency
             }
             expenses = mutated
+            recomputeSplitsForCurrentCurrency()
         } catch {
             print("Error updating expenses currency: \(error.localizedDescription)")
         }

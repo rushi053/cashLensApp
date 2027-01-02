@@ -124,10 +124,9 @@ class SubscriptionViewModel: NSObject, ObservableObject {
         // picks up at the next renewal instead of showing them overdue.
         if updatedSubscription.isActive,
            updatedSubscription.nextDueDate < Calendar.current.startOfDay(for: Date()) {
-            updatedSubscription.nextDueDate = Subscription.firstDueDate(
-                startDate: updatedSubscription.startDate,
-                frequency: updatedSubscription.frequency
-            )
+            let startOfToday = Calendar.current.startOfDay(for: Date())
+            let reference = max(updatedSubscription.startDate, startOfToday.addingTimeInterval(-1))
+            updatedSubscription.nextDueDate = updatedSubscription.nextOccurrence(after: reference)
         }
         await updateSubscription(updatedSubscription)
     }
@@ -234,7 +233,7 @@ class SubscriptionViewModel: NSObject, ObservableObject {
     // MARK: - Statistics
     
     func monthlyEquivalentAmount(for subscription: Subscription) -> Double {
-        subscription.frequency.monthlyEquivalent(of: subscription.amount)
+        subscription.monthlyEquivalentAmount()
     }
     
     var totalMonthlyAmount: Double {
@@ -399,6 +398,13 @@ class SubscriptionViewModel: NSObject, ObservableObject {
         guard expenseViewModel.addExpense(expense) else {
             print("markSubscriptionAsPaid: expense save failed — due date not advanced")
             return
+        }
+        if let logged = expenseViewModel.expenses.first(where: { $0.subscriptionId == subscription.id && $0.title == expense.title }) {
+            var splitExpense = logged
+            expenseViewModel.applyBillTemplate(subscription, to: &splitExpense)
+        } else {
+            var splitExpense = expense
+            expenseViewModel.applyBillTemplate(subscription, to: &splitExpense)
         }
         
         // Update subscription's next due date (anchor-based; see

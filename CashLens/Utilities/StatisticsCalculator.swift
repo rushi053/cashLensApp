@@ -186,7 +186,7 @@ struct StatisticsCalculator {
         var unspecifiedCount: Int = 0
 
         for expense in filteredExpenses {
-            let signed = expense.signedAmount
+            let signed = expense.personalSignedAmount
             if let method = expense.paymentMethod {
                 totals[method, default: 0] += signed
                 counts[method, default: 0] += 1
@@ -241,7 +241,7 @@ struct StatisticsCalculator {
         var counts: [Int: Int] = [:]
         for expense in filteredExpenses {
             let weekday = calendar.component(.weekday, from: expense.date)
-            totals[weekday, default: 0] += expense.signedAmount
+            totals[weekday, default: 0] += expense.personalSignedAmount
             counts[weekday, default: 0] += 1
         }
 
@@ -291,7 +291,7 @@ struct StatisticsCalculator {
         var counts: [Date: Int] = [:]
         for expense in filteredExpenses {
             let day = calendar.startOfDay(for: expense.date)
-            totals[day, default: 0] += expense.signedAmount
+            totals[day, default: 0] += expense.personalSignedAmount
             counts[day, default: 0] += 1
         }
 

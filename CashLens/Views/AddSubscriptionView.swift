@@ -50,6 +50,9 @@ struct AddSubscriptionView: View {
     @State private var amount: String
     @State private var startDate: Date
     @State private var frequency: Subscription.Frequency
+    @State private var usesCustomInterval = false
+    @State private var intervalCount = 2
+    @State private var intervalUnit = "month"
     @State private var selectedCategory: Expense.Category
     @State private var selectedCustomCategoryId: UUID?
     @State private var notes: String
@@ -62,6 +65,9 @@ struct AddSubscriptionView: View {
     @State private var showDeleteConfirm = false
     @State private var isSaving = false
     @State private var moreOptionsExpanded: Bool
+    @State private var showingSplitSheet = false
+    @State private var splitDraft = SplitDraft()
+    @State private var splitDraftActive = false
 
     @FocusState private var focusedField: Field?
     private enum Field: Hashable { case name, amount, notes }
@@ -101,6 +107,9 @@ struct AddSubscriptionView: View {
         ))
         _startDate = State(initialValue: editingSubscription.startDate)
         _frequency = State(initialValue: editingSubscription.frequency)
+        _usesCustomInterval = State(initialValue: editingSubscription.hasCustomInterval)
+        _intervalCount = State(initialValue: editingSubscription.intervalCount ?? 2)
+        _intervalUnit = State(initialValue: editingSubscription.intervalUnit ?? "month")
         _selectedCategory = State(initialValue: editingSubscription.category)
         _selectedCustomCategoryId = State(initialValue: editingSubscription.customCategoryId)
         _notes = State(initialValue: editingSubscription.notes ?? "")
@@ -141,6 +150,20 @@ struct AddSubscriptionView: View {
         // App-wide sheet convention: visible grab handle on every
         // custom-chrome sheet, with the header giving it clear air.
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showingSplitSheet) {
+            SplitSheetView(
+                viewModel: expenseViewModel,
+                total: expenseViewModel.parseAmount(amount) ?? 0,
+                allowsTrip: true,
+                draft: $splitDraft,
+                onDone: { splitDraftActive = true },
+                onRemove: {
+                    splitDraftActive = false
+                    splitDraft = SplitDraft()
+                }
+            )
+        }
+        .onAppear { loadBillSplitIfNeeded() }
         .alert("Delete Subscription?", isPresented: $showDeleteConfirm) {
             Button("Delete", role: .destructive) { deleteSubscription() }
             Button("Cancel", role: .cancel) {}
@@ -208,6 +231,7 @@ struct AddSubscriptionView: View {
                 compactNameField
                 smartCategoryRow
                 inlineDateField
+                billSplitRow
                 moreOptionsSection
             }
             .padding(.horizontal, Theme.Spacing.xxl)
@@ -226,6 +250,9 @@ struct AddSubscriptionView: View {
     private var heroAmountTile: some View {
         VStack(spacing: isShortSheet ? Theme.Spacing.sm : Theme.Spacing.lg) {
             frequencySelectorPill
+            if usesCustomInterval {
+                customIntervalControls
+            }
             heroAmountEyebrow
             heroAmountValueRow
 
@@ -263,12 +290,26 @@ struct AddSubscriptionView: View {
                 Button {
                     HapticManager.shared.lightTap()
                     frequency = freq
+                    usesCustomInterval = false
                 } label: {
-                    if frequency == freq {
+                    if frequency == freq && !usesCustomInterval {
                         Label(freq.displayName, systemImage: "checkmark")
                     } else {
                         Label(freq.displayName, systemImage: freq.icon)
                     }
+                }
+            }
+            Button {
+                HapticManager.shared.lightTap()
+                usesCustomInterval = true
+                if let base = Subscription.baseFrequency(forUnit: intervalUnit) {
+                    frequency = base
+                }
+            } label: {
+                if usesCustomInterval {
+                    Label("Custom…", systemImage: "checkmark")
+                } else {
+                    Label("Custom…", systemImage: "slider.horizontal.3")
                 }
             }
         } label: {
@@ -276,7 +317,7 @@ struct AddSubscriptionView: View {
                 Image(systemName: frequency.icon)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.appPrimary)
-                Text(frequency.displayName)
+                Text(usesCustomInterval ? customScheduleLabel : frequency.displayName)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.primary)
                 Image(systemName: "chevron.down")
@@ -288,7 +329,45 @@ struct AddSubscriptionView: View {
             .background(Capsule().fill(Color.primary.opacity(0.05)))
             .overlay(Capsule().stroke(Color.primary.opacity(0.10), lineWidth: 0.5))
         }
-        .accessibilityLabel("Billing frequency: \(frequency.displayName). Tap to change.")
+        .accessibilityLabel("Billing frequency: \(usesCustomInterval ? customScheduleLabel : frequency.displayName). Tap to change.")
+    }
+
+    private var customScheduleLabel: String {
+        var preview = Subscription(
+            name: "Preview",
+            amount: 1,
+            currency: .usd,
+            startDate: startDate,
+            frequency: frequency,
+            category: .other
+        )
+        preview.intervalCount = intervalCount
+        preview.intervalUnit = intervalUnit
+        return preview.scheduleLabel
+    }
+
+    private var customIntervalControls: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            Stepper(value: $intervalCount, in: 1...365) {
+                Text("Every \(intervalCount)")
+                    .font(.system(size: 15, weight: .semibold))
+            }
+            .accessibilityLabel("Repeat every \(intervalCount)")
+
+            Picker("Unit", selection: $intervalUnit) {
+                Text("Days").tag("day")
+                Text("Weeks").tag("week")
+                Text("Months").tag("month")
+                Text("Years").tag("year")
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: intervalUnit) { _, unit in
+                if let base = Subscription.baseFrequency(forUnit: unit) {
+                    frequency = base
+                }
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.xl)
     }
 
     private var heroAmountEyebrow: some View {
@@ -338,9 +417,27 @@ struct AddSubscriptionView: View {
         amount.isEmpty ? "0" : amount
     }
 
+    private func previewFirstDueDate() -> Date {
+        var preview = Subscription(
+            name: "Preview",
+            amount: 1,
+            currency: .usd,
+            startDate: startDate,
+            frequency: frequency,
+            category: .other
+        )
+        if usesCustomInterval {
+            preview.applyCustomInterval(count: intervalCount, unit: intervalUnit)
+        }
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        let reference = max(startDate, startOfToday.addingTimeInterval(-1))
+        return preview.nextOccurrence(after: reference)
+    }
+
     private var nextPreviewText: String {
-        let next = keptDueDate ?? Subscription.firstDueDate(startDate: startDate, frequency: frequency)
-        return "Next bill: \(Self.previewDateFormatter.string(from: next)) · \(frequency.description)"
+        let next = keptDueDate ?? previewFirstDueDate()
+        let label = usesCustomInterval ? customScheduleLabel : frequency.description
+        return "Next bill: \(Self.previewDateFormatter.string(from: next)) · \(label)"
     }
 
     /// The due date an edit keeps: the current one when the schedule is
@@ -349,7 +446,10 @@ struct AddSubscriptionView: View {
     private var keptDueDate: Date? {
         guard let editing = editingSubscription else { return nil }
         let calendar = Calendar.current
-        let sameSchedule = calendar.isDate(editing.startDate, inSameDayAs: startDate) && editing.frequency == frequency
+        let sameSchedule = calendar.isDate(editing.startDate, inSameDayAs: startDate)
+            && editing.frequency == frequency
+            && editing.hasCustomInterval == usesCustomInterval
+            && (!usesCustomInterval || (editing.intervalCount == intervalCount && editing.intervalUnit == intervalUnit))
         if sameSchedule || editing.daysUntilNext <= 0 {
             return editing.nextDueDate
         }
@@ -994,6 +1094,50 @@ struct AddSubscriptionView: View {
         return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var billSplitRow: some View {
+        Button {
+            guard let value = expenseViewModel.parseAmount(amount), value > 0 else { return }
+            showingSplitSheet = true
+            HapticManager.shared.lightTap()
+        } label: {
+            HStack {
+                Image(systemName: "person.2")
+                    .foregroundColor(.appPrimary)
+                VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                    Text(SplitStrings.billSplit)
+                        .font(Theme.Typography.rowTitle)
+                        .foregroundColor(.primary)
+                    Text(splitDraftActive ? SplitStrings.billSplitHint : SplitStrings.pill)
+                        .font(Theme.Typography.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+            }
+            .padding(Theme.Spacing.lg)
+            .cardSurface()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(SplitStrings.billSplit)
+    }
+
+    private func loadBillSplitIfNeeded() {
+        guard let editing = editingSubscription, let mode = editing.splitMode, let template = editing.splitTemplate else { return }
+        splitDraftActive = true
+        splitDraft.mode = mode
+        splitDraft.groupID = editing.splitGroupID
+        splitDraft.payerPersonID = editing.splitPayerPersonID
+        splitDraft.rows = template.map { entry in
+            SplitDraftRow(
+                personID: entry.personID,
+                name: expenseViewModel.personName(entry.personID),
+                included: entry.included,
+                sortIndex: entry.sortIndex,
+                inputText: entry.inputValue.map { String($0) } ?? "",
+                shares: max(0, Int(entry.inputValue ?? 1))
+            )
+        }
+    }
+
     // MARK: - Persistence
 
     private func saveSubscription() {
@@ -1012,8 +1156,38 @@ struct AddSubscriptionView: View {
             customCategoryId: selectedCustomCategoryId,
             notes: notes.isEmpty ? nil : notes
         )
+        if usesCustomInterval {
+            subscription.applyCustomInterval(count: intervalCount, unit: intervalUnit)
+            subscription.nextDueDate = previewFirstDueDate()
+        }
         subscription.reminderEnabled = reminderEnabled
         subscription.reminderDaysBefore = reminderDaysBefore
+        if splitDraftActive {
+            subscription.splitMode = splitDraft.mode
+            if SplitAccess.canAssignExpense(
+                to: splitDraft.groupID,
+                existingGroupID: editingSubscription?.splitGroupID,
+                isPro: ProManager.shared.isPro
+            ) {
+                subscription.splitGroupID = splitDraft.groupID
+            } else {
+                subscription.splitGroupID = editingSubscription?.splitGroupID
+            }
+            subscription.splitPayerPersonID = splitDraft.payerPersonID
+            subscription.splitTemplate = splitDraft.rows.map {
+                SplitTemplateEntry(
+                    personID: $0.personID,
+                    inputValue: splitDraft.mode == .shares ? Double($0.shares) : Double($0.inputText.replacingOccurrences(of: ",", with: ".")),
+                    sortIndex: $0.sortIndex,
+                    included: $0.included
+                )
+            }
+        } else {
+            subscription.splitMode = nil
+            subscription.splitTemplate = nil
+            subscription.splitGroupID = nil
+            subscription.splitPayerPersonID = nil
+        }
 
         Task {
             if let editing = editingSubscription {

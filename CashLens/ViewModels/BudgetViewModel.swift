@@ -202,7 +202,7 @@ class BudgetViewModel: NSObject, ObservableObject {
                     // so a $200 returned headphone reads as $200 freed up.
                     // Floor at 0 so a budget can never look negative.
                     let raw = matching.reduce(0) { partial, e in
-                        let v = e.amount.isFinite ? e.signedAmount : 0
+                        let v = e.amount.isFinite ? e.personalSignedAmount : 0
                         return partial + v
                     }
                     let spent = max(0, raw)
