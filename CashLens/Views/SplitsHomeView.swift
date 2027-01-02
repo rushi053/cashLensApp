@@ -5,6 +5,7 @@ struct SplitsHomeView: View {
     @EnvironmentObject var viewModel: ExpenseViewModel
     @EnvironmentObject var proManager: ProManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
 
     @State private var segment = 0
@@ -170,9 +171,15 @@ struct SplitsHomeView: View {
         let owed = SplitBalances.owedToYou(in: viewModel.splitSnapshot, digits: viewModel.splitDigits)
         let owe = SplitBalances.youOwe(in: viewModel.splitSnapshot, digits: viewModel.splitDigits)
         return VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            HStack(spacing: Theme.Spacing.md) {
+            // Side by side, a large accessibility size truncates ₹1,600.00 to ₹1,6….
+            let tiles = Group {
                 summaryTile(title: SplitStrings.owedToYou, amount: viewModel.formattedMinor(owed), color: Theme.Colors.owed)
                 summaryTile(title: SplitStrings.youOwe, amount: viewModel.formattedMinor(owe), color: Theme.Colors.owe)
+            }
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.Spacing.md) { tiles }
+            } else {
+                HStack(spacing: Theme.Spacing.md) { tiles }
             }
             if owed == 0 && owe == 0 && !viewModel.people.isEmpty {
                 Text(SplitStrings.allSettled)
@@ -193,8 +200,7 @@ struct SplitsHomeView: View {
                 .font(Theme.Typography.numeric)
                 .foregroundColor(color)
                 .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -542,6 +548,7 @@ struct PersonDetailView: View {
 struct SettleUpSheet: View {
     @EnvironmentObject var viewModel: ExpenseViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let personID: UUID
     var groupID: UUID? = nil
     var onRecorded: (Settlement) -> Void = { _ in }
@@ -594,8 +601,20 @@ struct SettleUpSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    DatePicker(SplitStrings.date, selection: $date, displayedComponents: .date)
-                        .font(Theme.Typography.rowTitle)
+                    // Side by side, an accessibility size wraps "Date" into
+                    // one letter per line beside the compact date control.
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                            Text(SplitStrings.date)
+                                .font(Theme.Typography.rowTitle)
+                            DatePicker(SplitStrings.date, selection: $date, displayedComponents: .date)
+                                .labelsHidden()
+                                .font(Theme.Typography.rowTitle)
+                        }
+                    } else {
+                        DatePicker(SplitStrings.date, selection: $date, displayedComponents: .date)
+                            .font(Theme.Typography.rowTitle)
+                    }
                     TextField(SplitStrings.note, text: $note)
                         .font(Theme.Typography.rowTitle)
                         .padding(Theme.Spacing.md)
@@ -654,6 +673,7 @@ struct SettleUpSheet: View {
 struct ReminderSheet: View {
     @EnvironmentObject var viewModel: ExpenseViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let personID: UUID
 
     @State private var message = ""
@@ -674,11 +694,25 @@ struct ReminderSheet: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-                    TextEditor(text: $message)
-                        .font(Theme.Typography.rowTitle)
-                        .frame(minHeight: 140)
-                        .padding(Theme.Spacing.sm)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Color.chipFill))
+                    // A fixed height cuts the draft mid-line once the text
+                    // reaches an accessibility size. The hidden copy sizes
+                    // the box to the whole message, and the sheet scrolls.
+                    ZStack(alignment: .topLeading) {
+                        Text(message.isEmpty ? " " : message)
+                            .font(Theme.Typography.rowTitle)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .opacity(0)
+                            .accessibilityHidden(true)
+                        TextEditor(text: $message)
+                            .font(Theme.Typography.rowTitle)
+                            .scrollContentBackground(.hidden)
+                            .scrollDisabled(true)
+                    }
+                    .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 320 : 140)
+                    .padding(Theme.Spacing.sm)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Color.chipFill))
 
                     if viewModel.selectedCurrency == .inr {
                         Toggle(SplitStrings.remindUPIToggle, isOn: $includeUPI)
@@ -884,6 +918,7 @@ struct TripEditorSheet: View {
 struct TripDetailView: View {
     @EnvironmentObject var viewModel: ExpenseViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let groupID: UUID
     @State private var chip = 0
     @State private var showingShare = false
@@ -998,11 +1033,22 @@ struct TripDetailView: View {
     private func expenses(_ group: SplitGroup) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             ForEach(viewModel.expenses.filter { $0.splitGroupID == group.id }) { expense in
-                HStack {
-                    Text(expense.title).font(Theme.Typography.rowTitle)
-                    Spacer()
-                    Text(viewModel.formattedAmount(expense.amount))
-                        .font(Theme.Typography.numericSmall)
+                // Side by side, a large amount such as ₹2,40,000.00 breaks
+                // across lines in the middle of the number.
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        Text(expense.title).font(Theme.Typography.rowTitle)
+                        Text(viewModel.formattedAmount(expense.amount))
+                            .font(Theme.Typography.numericSmall)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    HStack {
+                        Text(expense.title).font(Theme.Typography.rowTitle)
+                        Spacer()
+                        Text(viewModel.formattedAmount(expense.amount))
+                            .font(Theme.Typography.numericSmall)
+                    }
                 }
             }
         }

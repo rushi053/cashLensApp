@@ -373,25 +373,35 @@ struct PaywallView: View {
     /// tapped", sold as an outcome, before the generic list.
     private func spotlightCard(_ spotlight: Spotlight) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            HStack(spacing: Theme.Spacing.md) {
-                ZStack {
-                    Circle()
-                        .fill(Color.appPrimary.opacity(0.16))
-                        .frame(width: spotlightMedallion, height: spotlightMedallion)
-                    Image(systemName: spotlight.icon)
-                        .font(.system(size: spotlightGlyph, weight: .semibold))
-                        .foregroundColor(.appPrimary)
+            let medallion = ZStack {
+                Circle()
+                    .fill(Color.appPrimary.opacity(0.16))
+                    .frame(width: spotlightMedallion, height: spotlightMedallion)
+                Image(systemName: spotlight.icon)
+                    .font(.system(size: spotlightGlyph, weight: .semibold))
+                    .foregroundColor(.appPrimary)
+            }
+            let heading = VStack(alignment: .leading, spacing: 2) {
+                Text("Included in Pro".uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1.2)
+                    .foregroundColor(.appPrimary)
+                Text(spotlight.title)
+                    .font(Theme.Typography.subsectionTitle)
+                    .foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // Beside the medallion, a long title such as "payments"
+            // hyphenates on a narrow phone at accessibility sizes.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                    medallion
+                    heading
                 }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Included in Pro".uppercased())
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(1.2)
-                        .foregroundColor(.appPrimary)
-                    Text(spotlight.title)
-                        .font(Theme.Typography.subsectionTitle)
-                        .foregroundColor(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
+            } else {
+                HStack(spacing: Theme.Spacing.md) {
+                    medallion
+                    heading
                 }
             }
 
