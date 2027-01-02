@@ -498,7 +498,9 @@ struct AddPersonSheet: View {
         .sheet(isPresented: $showingContacts) {
             ContactNamePicker { picked in
                 name = picked
-                showingContacts = false
+                // The picker dismisses itself after a selection. Setting
+                // showingContacts false here dismisses a second time and
+                // closes this Add person sheet before the name can be saved.
             }
         }
         .alert(SplitStrings.duplicate(duplicateName ?? ""), isPresented: Binding(

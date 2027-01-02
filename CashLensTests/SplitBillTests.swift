@@ -567,4 +567,22 @@ struct SplitTripAccessTests {
         #expect(features.contains("Basic split bills: people, balances, settle up, and reminders"))
         #expect(features.contains("**Pro:** Trips with simplified settle-up"))
     }
+
+    @Test func contactPickDoesNotDismissTheAddPersonSheet() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let sheet = try String(contentsOf: root.appendingPathComponent("CashLens/Views/SplitSheetView.swift"), encoding: .utf8)
+        let start = try #require(sheet.range(of: "ContactNamePicker { picked in"))
+        let body = String(sheet[start.lowerBound...].prefix(280))
+        #expect(body.contains("name = picked"))
+        // The picker dismisses itself. A second dismiss closes Add person
+        // before the picked name can be saved.
+        #expect(!body.contains("showingContacts = false"))
+        let picker = try String(contentsOf: root.appendingPathComponent("CashLens/Views/ContactNamePicker.swift"), encoding: .utf8)
+        #expect(picker.contains("CNContactFormatter.string(from: contact, style: .fullName)"))
+        #expect(!picker.contains("phoneNumbers"))
+        #expect(!picker.contains("emailAddresses"))
+        #expect(!picker.contains("contact.identifier"))
+    }
 }
