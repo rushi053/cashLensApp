@@ -750,6 +750,125 @@ final class CashLensUITests: XCTestCase {
     }
 
     @MainActor
+    func testSplitScreensStayReachableAtAccessibilityXXXL() throws {
+        let backup = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cashlens-split-xxxl.cashlens.json")
+        let json = """
+        {
+          "schema": { "version": "2.1", "minimumReaderVersion": "2.0", "exportedAt": "2027-01-02T08:00:00Z", "appVersion": "2.4 (12)", "device": "iPhone" },
+          "data": {
+            "expenses": [
+              { "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "title": "Dinner at Social", "amount": 2400, "currency": "INR", "date": "2027-01-02T18:00:00Z", "category": "Food", "isFromSubscription": false, "isRefund": false, "splitMode": "equal", "splitYourShareMinor": 80000, "splitGroupID": "44444444-4444-4444-4444-444444444444" }
+            ],
+            "subscriptions": [],
+            "customCategories": [],
+            "budgets": [],
+            "deletedDefaultCategories": [],
+            "people": [
+              { "id": "11111111-1111-1111-1111-111111111111", "name": "Priya", "colorIndex": 0, "createdAt": "2027-01-02T08:00:00Z", "isArchived": false },
+              { "id": "22222222-2222-2222-2222-222222222222", "name": "Arjun", "colorIndex": 1, "createdAt": "2027-01-02T08:00:00Z", "isArchived": false }
+            ],
+            "splitShares": [
+              { "id": "cccccccc-cccc-cccc-cccc-cccccccccccc", "expenseID": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "amountMinor": 80000, "sortIndex": 0 },
+              { "id": "dddddddd-dddd-dddd-dddd-dddddddddddd", "expenseID": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "personID": "11111111-1111-1111-1111-111111111111", "amountMinor": 80000, "sortIndex": 1 },
+              { "id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", "expenseID": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "personID": "22222222-2222-2222-2222-222222222222", "amountMinor": 80000, "sortIndex": 2 }
+            ],
+            "splitGroups": [
+              { "id": "44444444-4444-4444-4444-444444444444", "name": "Goa weekend", "emoji": "🏖️", "memberIDs": ["11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"], "isArchived": false, "simplifyDebts": true, "createdAt": "2027-01-02T08:00:00Z" }
+            ]
+          },
+          "preferences": { "selectedCurrency": "INR", "myUPIID": "rushi@okaxis" }
+        }
+        """
+        try json.write(to: backup, atomically: true, encoding: .utf8)
+
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            "-CLSeedBackupFile", backup.path
+        ]
+        app.launch()
+
+        let todayCard = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "You're owed")).firstMatch
+        XCTAssertTrue(todayCard.waitForExistence(timeout: 12), "Today Splits card missing at XXXL")
+
+        let add = app.buttons["Add expense"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 6), "Add expense missing at XXXL")
+        add.tap()
+        let amount = app.textFields.firstMatch
+        XCTAssertTrue(amount.waitForExistence(timeout: 6), "Amount field missing")
+        amount.tap()
+        amount.typeText("2400")
+        let split = app.buttons["Split, off"].firstMatch
+        XCTAssertTrue(split.waitForExistence(timeout: 4), "Split pill missing at XXXL")
+        split.tap()
+
+        XCTAssertTrue(app.staticTexts["Split expense"].waitForExistence(timeout: 6), "Split sheet missing at XXXL")
+        for mode in ["Equally", "Amounts", "Percent", "Shares"] {
+            let chip = app.buttons[mode].firstMatch
+            XCTAssertTrue(chip.waitForExistence(timeout: 4), "\(mode) missing at XXXL")
+            chip.tap()
+        }
+        app.buttons["Close"].firstMatch.tap()
+        if app.buttons["Close"].firstMatch.waitForExistence(timeout: 2) {
+            app.buttons["Close"].firstMatch.tap()
+        }
+
+        let you = app.tabBars.buttons["You"].exists ? app.tabBars.buttons["You"] : app.buttons["You"].firstMatch
+        XCTAssertTrue(you.waitForExistence(timeout: 6), "You tab missing")
+        you.tap()
+        let splits = app.staticTexts["Splits"].firstMatch
+        var scrolls = 0
+        while !splits.isHittable && scrolls < 6 {
+            app.swipeUp()
+            scrolls += 1
+        }
+        XCTAssertTrue(splits.waitForExistence(timeout: 4), "Splits row missing at XXXL")
+        splits.tap()
+
+        XCTAssertTrue(app.staticTexts["You're owed"].waitForExistence(timeout: 6), "Splits home missing at XXXL")
+        let priya = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Priya owes you")).firstMatch
+        XCTAssertTrue(priya.waitForExistence(timeout: 6), "Priya row missing at XXXL")
+        priya.tap()
+        XCTAssertTrue(app.buttons["Settle up"].waitForExistence(timeout: 6), "Settle up missing at XXXL")
+        app.buttons["Settle up"].tap()
+        XCTAssertTrue(app.staticTexts["Settle up"].waitForExistence(timeout: 6), "Settle up sheet missing at XXXL")
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 4), "Settle up Save missing at XXXL")
+        app.buttons["Close"].firstMatch.tap()
+
+        let remind = app.buttons["Remind"].firstMatch
+        XCTAssertTrue(remind.waitForExistence(timeout: 4), "Remind missing at XXXL")
+        remind.tap()
+        let upiNote = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "CashLens can't see or confirm payments")).firstMatch
+        XCTAssertTrue(upiNote.waitForExistence(timeout: 6), "UPI note missing at XXXL")
+        let footer = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "nothing is sent by the app")).firstMatch
+        var footerScrolls = 0
+        while !footer.exists && footerScrolls < 4 {
+            app.swipeUp()
+            footerScrolls += 1
+        }
+        XCTAssertTrue(footer.waitForExistence(timeout: 4), "Reminder footer missing at XXXL")
+        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Close"].firstMatch.tap()
+
+        let trips = app.buttons["Trips"].firstMatch
+        XCTAssertTrue(trips.waitForExistence(timeout: 4), "Trips segment missing at XXXL")
+        trips.tap()
+        let trip = app.staticTexts["Goa weekend"].firstMatch
+        XCTAssertTrue(trip.waitForExistence(timeout: 6), "Trip row missing at XXXL")
+        trip.tap()
+        let simplify = app.buttons["Simplify"].firstMatch
+        XCTAssertTrue(simplify.waitForExistence(timeout: 6), "Simplify missing at XXXL")
+        simplify.tap()
+        let payment = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "pays")).firstMatch
+        XCTAssertTrue(payment.waitForExistence(timeout: 6), "Suggested payment missing at XXXL")
+    }
+
+    @MainActor
     func testUnsplitUserDoesNotSeeTodaySplitsCard() throws {
         let app = XCUIApplication()
         app.launchArguments += [

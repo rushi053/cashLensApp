@@ -96,12 +96,10 @@ struct SplitSheetView: View {
                         .font(Theme.Typography.caption)
                         .foregroundColor(.secondary)
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: Theme.Spacing.sm) {
-                            ForEach(friends, id: \.self) { id in
-                                PillChip(title: viewModel.personName(id), isSelected: draft.payerPersonID == id) {
-                                    draft.payerPersonID = id
-                                }
+                    ChipWrap {
+                        ForEach(friends, id: \.self) { id in
+                            PillChip(title: viewModel.personName(id), isSelected: draft.payerPersonID == id) {
+                                draft.payerPersonID = id
                             }
                         }
                     }
@@ -114,39 +112,35 @@ struct SplitSheetView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Text(SplitStrings.people)
                 .font(Theme.Typography.sectionTitle)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Theme.Spacing.sm) {
-                    ForEach(recentPeople) { person in
-                        PillChip(title: person.name, isSelected: false) {
-                            add(person)
-                        }
+            ChipWrap {
+                ForEach(recentPeople) { person in
+                    PillChip(title: person.name, isSelected: false) {
+                        add(person)
                     }
-                    PillChip(title: SplitStrings.addPerson, icon: "plus", isSelected: false) {
-                        showingAddPerson = true
-                    }
+                }
+                PillChip(title: SplitStrings.addPerson, icon: "plus", isSelected: false) {
+                    showingAddPerson = true
                 }
             }
         }
     }
 
     private var modeSection: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.sm) {
-                PillChip(title: SplitStrings.modeEqual, isSelected: draft.mode == .equal, shape: .rounded) {
-                    draft.mode = .equal
-                    prefillIfNeeded(force: true)
-                }
-                PillChip(title: SplitStrings.modeAmount, isSelected: draft.mode == .amount, shape: .rounded) {
-                    draft.mode = .amount
-                    prefillIfNeeded(force: true)
-                }
-                PillChip(title: SplitStrings.modePercent, isSelected: draft.mode == .percent, shape: .rounded) {
-                    draft.mode = .percent
-                    prefillIfNeeded(force: true)
-                }
-                PillChip(title: SplitStrings.modeShares, isSelected: draft.mode == .shares, shape: .rounded) {
-                    draft.mode = .shares
-                }
+        ChipWrap {
+            PillChip(title: SplitStrings.modeEqual, isSelected: draft.mode == .equal, shape: .rounded) {
+                draft.mode = .equal
+                prefillIfNeeded(force: true)
+            }
+            PillChip(title: SplitStrings.modeAmount, isSelected: draft.mode == .amount, shape: .rounded) {
+                draft.mode = .amount
+                prefillIfNeeded(force: true)
+            }
+            PillChip(title: SplitStrings.modePercent, isSelected: draft.mode == .percent, shape: .rounded) {
+                draft.mode = .percent
+                prefillIfNeeded(force: true)
+            }
+            PillChip(title: SplitStrings.modeShares, isSelected: draft.mode == .shares, shape: .rounded) {
+                draft.mode = .shares
             }
         }
     }
@@ -203,33 +197,54 @@ struct SplitSheetView: View {
                         .font(Theme.Typography.numericSmall)
                         .foregroundColor(.secondary)
                 case .amount, .percent:
-                    HStack(spacing: Theme.Spacing.sm) {
-                        TextField(draft.mode == .percent ? "0" : "0.00", text: row.inputText)
-                            .keyboardType(.decimalPad)
-                            .font(Theme.Typography.rowTitle)
-                            .padding(.horizontal, Theme.Spacing.md)
-                            .padding(.vertical, Theme.Spacing.sm)
-                            .background(
-                                RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
-                                    .fill(Color.chipFill)
-                            )
-                        Text(amountText)
-                            .font(Theme.Typography.numericSmall)
-                            .foregroundColor(.secondary)
+                    let field = TextField(draft.mode == .percent ? "0" : "0.00", text: row.inputText)
+                        .keyboardType(.decimalPad)
+                        .font(Theme.Typography.rowTitle)
+                        .padding(.horizontal, Theme.Spacing.md)
+                        .padding(.vertical, Theme.Spacing.sm)
+                        .background(
+                            RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+                                .fill(Color.chipFill)
+                        )
+                    let computed = Text(amountText)
+                        .font(Theme.Typography.numericSmall)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                            field
+                            computed
+                        }
+                    } else {
+                        HStack(spacing: Theme.Spacing.sm) {
+                            field
+                            computed
+                        }
                     }
                 case .shares:
-                    HStack {
-                        Stepper(value: row.shares, in: 0...99) {
-                            Text("\(row.wrappedValue.shares)×")
-                                .font(Theme.Typography.numericSmall)
-                        }
-                        .onChange(of: row.wrappedValue.shares) { _, _ in
-                            HapticManager.shared.lightTap()
-                        }
-                        Spacer()
-                        Text(amountText)
+                    let stepper = Stepper(value: row.shares, in: 0...99) {
+                        Text("\(row.wrappedValue.shares)×")
                             .font(Theme.Typography.numericSmall)
-                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .onChange(of: row.wrappedValue.shares) { _, _ in
+                        HapticManager.shared.lightTap()
+                    }
+                    let computed = Text(amountText)
+                        .font(Theme.Typography.numericSmall)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                            stepper
+                            computed
+                        }
+                    } else {
+                        HStack {
+                            stepper
+                            Spacer()
+                            computed
+                        }
                     }
                 }
             }
@@ -276,15 +291,13 @@ struct SplitSheetView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Text(SplitStrings.addToTrip)
                 .font(Theme.Typography.sectionTitle)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Theme.Spacing.sm) {
-                    PillChip(title: SplitStrings.noTrip, isSelected: draft.groupID == nil) {
-                        draft.groupID = nil
-                    }
-                    ForEach(viewModel.splitGroups.filter { !$0.isArchived }) { group in
-                        PillChip(title: "\(group.emoji ?? "") \(group.name)", isSelected: draft.groupID == group.id) {
-                            draft.groupID = group.id
-                        }
+            ChipWrap {
+                PillChip(title: SplitStrings.noTrip, isSelected: draft.groupID == nil) {
+                    draft.groupID = nil
+                }
+                ForEach(viewModel.splitGroups.filter { !$0.isArchived }) { group in
+                    PillChip(title: "\(group.emoji ?? "") \(group.name)", isSelected: draft.groupID == group.id) {
+                        draft.groupID = group.id
                     }
                 }
             }

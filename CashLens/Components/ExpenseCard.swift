@@ -264,7 +264,8 @@ struct ExpenseCard: View, Equatable {
                 Text("\(SplitStrings.ofFullBill) \(formattedAmount)")
                     .font(.caption2)
                     .foregroundColor(.secondary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)

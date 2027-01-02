@@ -203,7 +203,9 @@ enum SplitStrings {
     }
 
     static func tripPays(from: String, to: String, amount: String) -> String {
-        "\(from) pays \(to) \(amount)"
+        // "You" is a label elsewhere. After "pays" it sits mid-sentence.
+        let recipient = to == you ? "you" : to
+        return "\(from) pays \(recipient) \(amount)"
     }
 
     static func personPaid(name: String, amount: String) -> String {

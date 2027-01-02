@@ -857,7 +857,7 @@ struct TripDetailView: View {
                     if let group {
                         Text(tripLine(group))
                             .font(Theme.Typography.numeric)
-                        HStack(spacing: Theme.Spacing.sm) {
+                        ChipWrap {
                             PillChip(title: SplitStrings.tripSettle, isSelected: chip == 0) { chip = 0 }
                             PillChip(title: SplitStrings.tripBalances, isSelected: chip == 1) { chip = 1 }
                             PillChip(title: SplitStrings.tripSimplify, isSelected: chip == 2) { chip = 2 }
@@ -1017,15 +1017,13 @@ struct TripPaymentSheet: View {
     }
 
     private func memberChips(selection: Binding<UUID?>) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.sm) {
-                PillChip(title: SplitStrings.you, isSelected: selection.wrappedValue == nil) {
-                    selection.wrappedValue = nil
-                }
-                ForEach(group?.memberIDs ?? [], id: \.self) { id in
-                    PillChip(title: viewModel.personName(id), isSelected: selection.wrappedValue == id) {
-                        selection.wrappedValue = id
-                    }
+        ChipWrap {
+            PillChip(title: SplitStrings.you, isSelected: selection.wrappedValue == nil) {
+                selection.wrappedValue = nil
+            }
+            ForEach(group?.memberIDs ?? [], id: \.self) { id in
+                PillChip(title: viewModel.personName(id), isSelected: selection.wrappedValue == id) {
+                    selection.wrappedValue = id
                 }
             }
         }

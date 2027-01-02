@@ -67,6 +67,28 @@ struct PillChip: View {
     }
 }
 
+/// Chip row that stays on one scrolling line at ordinary text sizes,
+/// and wraps onto more lines at accessibility sizes so a label is
+/// never cut off at the edge of the phone.
+struct ChipWrap<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ChipFlowLayout(spacing: Theme.Spacing.sm, rowSpacing: Theme.Spacing.sm) {
+                content
+            }
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Theme.Spacing.sm) {
+                    content
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Preview
 
 #Preview {
