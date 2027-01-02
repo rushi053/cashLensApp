@@ -357,13 +357,35 @@ final class CashLensUITests: XCTestCase {
     /// text size. The amount must stay fully on screen.
     @MainActor
     func testSearchAmountStaysVisibleAtLargeText() throws {
+        // Eight random seeded titles often omit "Lunch", and the seeder
+        // skips when the store already has rows. A backup always replaces
+        // the store with one Lunch expense in dollars.
+        let backup = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cashlens-search-lunch-\(UUID().uuidString).cashlens.json")
+        let json = """
+        {
+          "schema": { "version": "2.0", "minimumReaderVersion": "2.0", "exportedAt": "2027-01-02T08:00:00Z", "appVersion": "2.4 (12)", "device": "iPhone" },
+          "data": {
+            "expenses": [
+              { "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "title": "Lunch", "amount": 24, "currency": "USD", "date": "2027-01-02T12:00:00Z", "category": "Food", "isFromSubscription": false, "isRefund": false }
+            ],
+            "subscriptions": [],
+            "customCategories": [],
+            "budgets": [],
+            "deletedDefaultCategories": []
+          },
+          "preferences": { "selectedCurrency": "USD" }
+        }
+        """
+        try json.write(to: backup, atomically: true, encoding: .utf8)
+
         let app = XCUIApplication()
         app.launchArguments += [
             "-hasCompletedOnboarding", "YES",
             "-hasLaunchedBefore", "YES",
             "-hasShownCurrencyPicker", "YES",
             "-hasAutoShownPaywall", "YES",
-            "-CLSeedExpenses", "8",
+            "-CLSeedBackupFile", backup.path,
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
         ]
         app.launch()
