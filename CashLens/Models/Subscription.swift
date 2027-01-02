@@ -14,6 +14,12 @@ struct Subscription: Identifiable, Codable, Equatable {
     var isActive: Bool = true
     var reminderEnabled: Bool = true
     var reminderDaysBefore: Int = 1
+    /// Custom repeat count. Nil means the preset `frequency` is the
+    /// whole schedule. When set, `frequency` stays the base value a
+    /// 2.3 reader understands (Daily, Weekly, Monthly, or Yearly).
+    var intervalCount: Int? = nil
+    /// `day`, `week`, `month`, or `year`. Nil with `intervalCount`.
+    var intervalUnit: String? = nil
     
     enum Frequency: String, CaseIterable, Codable {
         case daily = "Daily"
@@ -90,6 +96,120 @@ struct Subscription: Identifiable, Codable, Equatable {
         self.customCategoryId = customCategoryId
         self.notes = notes
         self.nextDueDate = Self.firstDueDate(startDate: startDate, frequency: frequency)
+    }
+
+    /// Base frequency written for a custom unit, so a 2.3 restore keeps the bill.
+    static func baseFrequency(forUnit unit: String) -> Frequency? {
+        switch unit {
+        case "day": return .daily
+        case "week": return .weekly
+        case "month": return .monthly
+        case "year": return .yearly
+        default: return nil
+        }
+    }
+
+    var hasCustomInterval: Bool {
+        guard let count = intervalCount, let unit = intervalUnit else { return false }
+        return (1...365).contains(count) && Self.baseFrequency(forUnit: unit) != nil
+    }
+
+    /// Label shown on the bill row and picker.
+    var scheduleLabel: String {
+        guard hasCustomInterval, let count = intervalCount, let unit = intervalUnit else {
+            return frequency.displayName
+        }
+        if count == 1 {
+            switch unit {
+            case "day": return "Every day"
+            case "week": return "Every week"
+            case "month": return "Every month"
+            case "year": return "Every year"
+            default: break
+            }
+        }
+        let noun: String
+        switch unit {
+        case "day": noun = count == 1 ? "day" : "days"
+        case "week": noun = count == 1 ? "week" : "weeks"
+        case "month": noun = count == 1 ? "month" : "months"
+        default: noun = count == 1 ? "year" : "years"
+        }
+        return "Every \(count) \(noun)"
+    }
+
+    func monthlyEquivalentAmount() -> Double {
+        guard hasCustomInterval, let count = intervalCount, let unit = intervalUnit, count > 0 else {
+            return frequency.monthlyEquivalent(of: amount)
+        }
+        switch unit {
+        case "day": return amount * 30 / Double(count)
+        case "week": return amount * 4.33 / Double(count)
+        case "month": return amount / Double(count)
+        case "year": return amount / (12 * Double(count))
+        default: return frequency.monthlyEquivalent(of: amount)
+        }
+    }
+
+    static func scheduleStep(frequency: Frequency, intervalCount: Int?, intervalUnit: String?) -> (Calendar.Component, Int) {
+        if let count = intervalCount, let unit = intervalUnit, (1...365).contains(count) {
+            switch unit {
+            case "day": return (.day, count)
+            case "week": return (.weekOfYear, count)
+            case "month": return (.month, count)
+            case "year": return (.year, count)
+            default: break
+            }
+        }
+        switch frequency {
+        case .daily: return (.day, 1)
+        case .weekly: return (.weekOfYear, 1)
+        case .biweekly: return (.weekOfYear, 2)
+        case .monthly: return (.month, 1)
+        case .quarterly: return (.month, 3)
+        case .yearly: return (.year, 1)
+        }
+    }
+
+    static func nextOccurrence(
+        after referenceDate: Date,
+        anchor: Date,
+        frequency: Frequency,
+        intervalCount: Int?,
+        intervalUnit: String?,
+        calendar: Calendar = .current
+    ) -> Date {
+        let (component, step) = scheduleStep(frequency: frequency, intervalCount: intervalCount, intervalUnit: intervalUnit)
+        let approxDays: Double = {
+            switch component {
+            case .day: return Double(step)
+            case .weekOfYear: return Double(step) * 7
+            case .month: return Double(step) * 30
+            case .year: return Double(step) * 365
+            default: return Double(frequency.daysInterval)
+            }
+        }()
+        let elapsedDays = referenceDate.timeIntervalSince(anchor) / 86_400
+        var n = max(1, Int(elapsedDays / max(approxDays, 1)) - 2)
+        var candidate = calendar.date(byAdding: component, value: n * step, to: anchor) ?? anchor
+        var iterations = 0
+        while candidate <= referenceDate && iterations < 1000 {
+            n += 1
+            iterations += 1
+            candidate = calendar.date(byAdding: component, value: n * step, to: anchor) ?? candidate.addingTimeInterval(86_400)
+        }
+        return candidate
+    }
+
+    func nextOccurrence(after referenceDate: Date, calendar: Calendar = .current) -> Date {
+        Self.nextOccurrence(
+            after: referenceDate,
+            anchor: startDate,
+            frequency: frequency,
+            intervalCount: hasCustomInterval ? intervalCount : nil,
+            intervalUnit: hasCustomInterval ? intervalUnit : nil,
+            calendar: calendar
+        )
     }
 
     /// Due date for a newly added subscription. The start date counts as
@@ -171,7 +291,7 @@ struct Subscription: Identifiable, Codable, Equatable {
     /// missed two cycles stays overdue (with Mark paid) until each missed
     /// cycle is paid.
     mutating func updateNextDueDate() {
-        self.nextDueDate = Self.nextOccurrence(after: nextDueDate, anchor: startDate, frequency: frequency)
+        self.nextDueDate = nextOccurrence(after: nextDueDate)
     }
     
     // Check if the subscription is due
@@ -213,7 +333,7 @@ struct Subscription: Identifiable, Codable, Equatable {
     /// future reminder of its own, so reminders follow the next anchored
     /// renewal instead of stopping after one cycle.
     func reminderTargetDate(now: Date = Date()) -> Date {
-        nextDueDate > now ? nextDueDate : Self.nextOccurrence(after: now, anchor: startDate, frequency: frequency)
+        nextDueDate > now ? nextDueDate : nextOccurrence(after: now)
     }
     
     // PERF: Both of these formatters used to be allocated fresh on
@@ -322,6 +442,24 @@ extension Subscription {
         self.isActive = json["isActive"] as? Bool ?? true
         self.reminderEnabled = json["reminderEnabled"] as? Bool ?? true
         self.reminderDaysBefore = json["reminderDaysBefore"] as? Int ?? 1
+        applyCustomInterval(
+            count: json["intervalCount"] as? Int,
+            unit: json["intervalUnit"] as? String
+        )
+    }
+
+    /// Reads the optional 2.4 interval. An unknown unit leaves the
+    /// base frequency in place, so the bill is kept.
+    mutating func applyCustomInterval(count: Int?, unit: String?) {
+        guard let count, let unit, (1...365).contains(count),
+              let base = Self.baseFrequency(forUnit: unit) else {
+            intervalCount = nil
+            intervalUnit = nil
+            return
+        }
+        intervalCount = count
+        intervalUnit = unit
+        frequency = base
     }
     
     init(fromCSV line: String) throws {
@@ -409,5 +547,11 @@ extension Subscription {
         self.isActive = parseCSVField(fields[10]).lowercased() == "true"
         self.reminderEnabled = parseCSVField(fields[11]).lowercased() == "true"
         self.reminderDaysBefore = Int(parseCSVField(fields[12])) ?? 1
+        if fields.count >= 15 {
+            applyCustomInterval(
+                count: Int(parseCSVField(fields[13])),
+                unit: parseCSVField(fields[14])
+            )
+        }
     }
 } 

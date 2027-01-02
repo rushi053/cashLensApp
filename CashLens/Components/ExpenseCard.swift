@@ -38,6 +38,8 @@ struct ExpenseCard: View, Equatable {
     let categoryColorName: String
     let formattedAmount: String
     let style: Style
+    /// Sum of refunds linked to this purchase. Zero hides the indicator.
+    var linkedRefundTotal: Double = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     enum Style: Equatable {
@@ -76,7 +78,8 @@ struct ExpenseCard: View, Equatable {
         // Receipt presence drives the paperclip badge — include it in
         // the diff so attaching/detaching a receipt re-renders the row
         // without waiting for a navigation refresh.
-        lhs.expense.receiptImagePath == rhs.expense.receiptImagePath
+        lhs.expense.receiptImagePath == rhs.expense.receiptImagePath &&
+        lhs.linkedRefundTotal == rhs.linkedRefundTotal
     }
 
     var body: some View {
@@ -163,6 +166,14 @@ struct ExpenseCard: View, Equatable {
 
             if expense.isRefund {
                 refundBadge
+            } else if linkedRefundTotal > 0 {
+                Text("Refunded")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.green)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.green.opacity(0.14)))
+                    .accessibilityLabel("Refunded \(currencySymbol)\(linkedRefundTotal)")
             }
 
             if expense.receiptImagePath != nil {
@@ -329,6 +340,7 @@ extension ExpenseCard {
         self.currencySymbol = viewModel.currencySymbol
         self.formattedAmount = viewModel.formattedAmount(expense.amount)
         self.style = style
+        self.linkedRefundTotal = expense.isRefund ? 0 : RefundLinking.linkedRefundTotal(for: expense.id, in: viewModel.expenses)
 
         // Pre-compute category info to avoid lookups during render
         if expense.category == .custom, let customId = expense.customCategoryId,

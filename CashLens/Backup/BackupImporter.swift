@@ -407,7 +407,7 @@ enum BackupImporter {
         }
 
         try importCustomCategories(preview.bundle.data.customCategories, context: context, summary: &summary)
-        try importExpenses(preview.bundle.data.expenses, context: context, summary: &summary)
+        try importExpenses(RefundLinking.sanitized(preview.bundle.data.expenses), context: context, summary: &summary)
         try importSubscriptions(preview.bundle.data.subscriptions, context: context, summary: &summary)
         try importBudgets(preview.bundle.data.budgets, context: context, summary: &summary)
 

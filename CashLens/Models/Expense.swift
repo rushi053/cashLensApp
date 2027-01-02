@@ -45,6 +45,11 @@ struct Expense: Identifiable, Codable, Equatable {
     /// downgraded Pro user keeps viewing receipts they already attached.
     var receiptImagePath: String?
 
+    /// When this row is a refund, the purchase it refunds. Nil means
+    /// the refund is unlinked. Linking never changes `signedAmount`
+    /// or any total; it only ties the refund to the original for display.
+    var refundOfExpenseID: UUID?
+
     /// Refund-aware amount: positive for normal expenses, negative for
     /// refunds. Always use this when summing or averaging anything that
     /// the user thinks of as "spent". `amount` itself stays positive in
@@ -66,7 +71,7 @@ struct Expense: Identifiable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, title, amount, currency, date, category, notes
         case customCategoryId, isFromSubscription, subscriptionId, tags, isRefund
-        case paymentMethod, receiptImagePath
+        case paymentMethod, receiptImagePath, refundOfExpenseID
     }
 
     init(from decoder: Decoder) throws {
@@ -93,6 +98,8 @@ struct Expense: Identifiable, Codable, Equatable {
         // Scanner. `decodeIfPresent` keeps every pre-existing JSON backup
         // valid; a missing key resolves to `nil` (no attached receipt).
         self.receiptImagePath = try c.decodeIfPresent(String.self, forKey: .receiptImagePath)
+        // Added in 2.4. Older backups omit the key and restore unlinked.
+        self.refundOfExpenseID = try c.decodeIfPresent(UUID.self, forKey: .refundOfExpenseID)
     }
 
     /// Memberwise initialiser kept explicit because we now own a custom
@@ -111,7 +118,8 @@ struct Expense: Identifiable, Codable, Equatable {
         tags: [String]? = nil,
         isRefund: Bool = false,
         paymentMethod: PaymentMethod? = nil,
-        receiptImagePath: String? = nil
+        receiptImagePath: String? = nil,
+        refundOfExpenseID: UUID? = nil
     ) {
         self.id = id
         self.title = title
@@ -127,6 +135,7 @@ struct Expense: Identifiable, Codable, Equatable {
         self.isRefund = isRefund
         self.paymentMethod = paymentMethod
         self.receiptImagePath = receiptImagePath
+        self.refundOfExpenseID = isRefund ? refundOfExpenseID : nil
     }
     
     enum Currency: String, CaseIterable, Codable {
@@ -465,6 +474,12 @@ extension Expense {
         if let pm = json["paymentMethod"] as? String {
             self.paymentMethod = PaymentMethod.tolerant(from: pm)
         }
+
+        if let link = json["refundOfExpenseID"] as? String {
+            self.refundOfExpenseID = UUID(uuidString: link)
+        } else {
+            self.refundOfExpenseID = nil
+        }
     }
     
     init(fromCSV line: String) throws {
@@ -575,6 +590,14 @@ extension Expense {
         if fields.count >= 11 {
             let raw = parseCSVField(fields[10])
             self.paymentMethod = PaymentMethod.tolerant(from: raw)
+        }
+
+        // `Refund Of` is the optional trailing column added in 2.4.
+        if fields.count >= 12 {
+            let raw = parseCSVField(fields[11])
+            self.refundOfExpenseID = UUID(uuidString: raw)
+        } else {
+            self.refundOfExpenseID = nil
         }
 
         self.isFromSubscription = false

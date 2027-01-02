@@ -47,6 +47,9 @@ enum GenericCSVAdapter {
         case outflow = "Outflow"
         case inflow = "Inflow"
         case paymentMethod = "Payment Method"
+        case refundOf = "Refund Of"
+        case expenseID = "ID"
+        case isRefund = "Is Refund"
         case ignore = "Ignore"
     }
 
@@ -65,7 +68,11 @@ enum GenericCSVAdapter {
         // Both raw (`payment method`) and the column header CashLens v2.2
         // CSV writes (`Payment Method`). Bank/wallet statements often use
         // "method" or "channel"; we accept those too.
-        (.paymentMethod, ["payment method", "payment_method", "paymentmethod", "method", "channel", "payment type", "pay type"])
+        (.paymentMethod, ["payment method", "payment_method", "paymentmethod", "method", "channel", "payment type", "pay type"]),
+        // CashLens flat CSV only. Foreign statements do not use these headers.
+        (.refundOf, ["refund of", "refund_of"]),
+        (.expenseID, ["id"]),
+        (.isRefund, ["is refund", "is_refund"])
     ]
 
     /// Parse an arbitrary CSV `String` into a `Result`. The first non-empty
@@ -244,6 +251,18 @@ enum GenericCSVAdapter {
         // "Payment Type". Tolerant decoder maps unknown strings to `.other`
         // and absent values to `nil`.
         expense.paymentMethod = PaymentMethod.tolerant(from: value(.paymentMethod))
+        // CashLens backups carry the original id, the refund flag, and
+        // the optional link. Foreign CSVs omit those headers, so this
+        // leaves their rows unchanged.
+        if let idString = value(.expenseID), let id = UUID(uuidString: idString) {
+            expense.id = id
+        }
+        if let refundFlag = value(.isRefund)?.lowercased() {
+            expense.isRefund = refundFlag == "true" || refundFlag == "1" || refundFlag == "yes"
+        }
+        if expense.isRefund, let link = value(.refundOf), let original = UUID(uuidString: link) {
+            expense.refundOfExpenseID = original
+        }
         return expense
     }
 

@@ -200,7 +200,7 @@ enum BackupExporter {
         // count keep working — they just ignore the trailing columns.
         let header = [
             "Date", "Title", "Amount", "Currency", "Category",
-            "Custom Category", "Notes", "Tags", "ID", "Subscription ID", "From Subscription", "Is Refund", "Payment Method"
+            "Custom Category", "Notes", "Tags", "ID", "Subscription ID", "From Subscription", "Is Refund", "Payment Method", "Refund Of"
         ]
         var lines: [String] = [header.map(csvEscape).joined(separator: ",")]
 
@@ -233,7 +233,8 @@ enum BackupExporter {
                 e.subscriptionId?.uuidString ?? "",
                 e.isFromSubscription ? "true" : "false",
                 e.isRefund ? "true" : "false",
-                e.paymentMethod?.rawValue ?? ""
+                e.paymentMethod?.rawValue ?? "",
+                e.refundOfExpenseID?.uuidString ?? ""
             ]
             lines.append(row.map(csvEscape).joined(separator: ","))
         }

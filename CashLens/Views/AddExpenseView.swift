@@ -53,6 +53,9 @@ struct AddExpenseView: View {
     @State private var notes: String
     @State private var tags: [String]
     @State private var isRefund: Bool
+    /// Purchase this refund points at. Nil means unlinked.
+    @State private var refundOfExpenseID: UUID?
+    @State private var showingRefundPicker = false
     /// Optional payment instrument. Free for everyone — capturing this is
     /// frictionless data; the Pro analytics donut on Statistics is what
     /// users upgrade for.
@@ -293,6 +296,7 @@ struct AddExpenseView: View {
         _notes = State(initialValue: "")
         _tags = State(initialValue: [])
         _isRefund = State(initialValue: false)
+        _refundOfExpenseID = State(initialValue: nil)
         _paymentMethod = State(initialValue: nil)
         // Drafts deliberately don't persist receipt paths — restoring a
         // receipt across app launches would mean keeping the file on
@@ -350,6 +354,7 @@ struct AddExpenseView: View {
         _notes = State(initialValue: notes)
         _tags = State(initialValue: tags)
         _isRefund = State(initialValue: isRefund)
+        _refundOfExpenseID = State(initialValue: viewModel.expenses.first(where: { $0.id == expenseId })?.refundOfExpenseID)
         _paymentMethod = State(initialValue: paymentMethod)
         _receiptImagePath = State(initialValue: receiptImagePath)
         // Capture the path the row started with. Used in the form's
@@ -680,6 +685,13 @@ struct AddExpenseView: View {
             paymentSelectorPill
             heroAmountEyebrow
             heroAmountValueRow
+            calculatorRow
+            if let running = runningExpressionResult {
+                Text(running)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .accessibilityLabel("Running result \(running)")
+            }
 
             if amountFilledFromReceipt {
                 filledFromReceiptChip
@@ -690,6 +702,9 @@ struct AddExpenseView: View {
                     .font(.caption)
                     .foregroundColor(.green.opacity(0.85))
                     .transition(.opacity)
+                refundForRow
+            } else if isEditing, let expenseId {
+                linkedRefundSummary(for: expenseId)
             }
         }
         .frame(maxWidth: .infinity)
@@ -869,6 +884,135 @@ struct AddExpenseView: View {
         amount.isEmpty ? "0" : amount
     }
 
+    /// Save and validation use the evaluated expression. A plain
+    /// amount still goes through `parseAmount` so existing typing
+    /// behaviour stays the same.
+    private func resolvedAmount() -> Double? {
+        if AmountExpressionEvaluator.isPlainAmount(amount) {
+            return viewModel.parseAmount(amount)
+        }
+        return AmountExpressionEvaluator.evaluate(
+            amount,
+            fractionDigits: viewModel.selectedCurrency.fractionDigits
+        )
+    }
+
+    private var runningExpressionResult: String? {
+        guard !AmountExpressionEvaluator.isPlainAmount(amount),
+              let value = resolvedAmount() else { return nil }
+        return viewModel.formattedAmount(value)
+    }
+
+    private var calculatorRow: some View {
+        let keys = ["+", "−", "×", "÷", "=", "⌫"]
+        return HStack(spacing: 6) {
+            ForEach(keys, id: \.self) { key in
+                Button {
+                    applyCalculatorKey(key)
+                } label: {
+                    Text(key)
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color.primary.opacity(0.06))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(calculatorAccessibilityLabel(key))
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.md)
+    }
+
+    private func calculatorAccessibilityLabel(_ key: String) -> String {
+        switch key {
+        case "+": return "Add"
+        case "−": return "Subtract"
+        case "×": return "Multiply"
+        case "÷": return "Divide"
+        case "=": return "Equals"
+        default: return "Delete"
+        }
+    }
+
+    private func applyCalculatorKey(_ key: String) {
+        HapticManager.shared.lightTap()
+        switch key {
+        case "⌫":
+            if !amount.isEmpty { amount.removeLast() }
+        case "=":
+            if let value = resolvedAmount() {
+                amount = formatTemplateAmountForInput(value)
+            }
+        default:
+            // Keep the decimal pad. Operators are appended in the app,
+            // and the amount field is refocused so iPad does not swap
+            // in the full keyboard.
+            if amount.isEmpty { amount = "0" }
+            amount.append(key)
+        }
+        focusedField = .amount
+        showingKeyboard = true
+    }
+
+    private var refundForRow: some View {
+        Button {
+            showingRefundPicker = true
+        } label: {
+            HStack {
+                Text("Refund for")
+                    .foregroundColor(.primary)
+                Spacer()
+                Text(refundLinkTitle)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.secondary)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, Theme.Spacing.lg)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Refund for \(refundLinkTitle)")
+        .sheet(isPresented: $showingRefundPicker) {
+            RefundLinkPicker(
+                expenses: viewModel.expenses,
+                refundDate: date,
+                refundID: expenseId,
+                selection: $refundOfExpenseID,
+                formattedAmount: viewModel.formattedAmount
+            )
+        }
+    }
+
+    private var refundLinkTitle: String {
+        guard let refundOfExpenseID,
+              let original = viewModel.expenses.first(where: { $0.id == refundOfExpenseID }) else {
+            return "None"
+        }
+        return original.title
+    }
+
+    @ViewBuilder
+    private func linkedRefundSummary(for expenseId: UUID) -> some View {
+        let refunds = RefundLinking.linkedRefunds(for: expenseId, in: viewModel.expenses)
+        if !refunds.isEmpty, let original = viewModel.expenses.first(where: { $0.id == expenseId }) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(refunds) { refund in
+                    Text("Refunded \(viewModel.formattedAmount(refund.amount)) · \(refund.title)")
+                        .font(.caption)
+                        .foregroundColor(.green)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Net \(viewModel.formattedAmount(RefundLinking.displayedNet(of: original, in: viewModel.expenses)))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.primary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Spacing.lg)
+        }
+    }
+
     /// Tiny corner toggle that flips the entry between expense and
     /// refund. Subtle by design — most users will never tap this, but
     /// power users who track returns can flip an entry in two taps.
@@ -877,6 +1021,7 @@ struct AddExpenseView: View {
             HapticManager.shared.selectionChanged()
             withAnimation(Theme.Motion.snappy) {
                 isRefund.toggle()
+                if !isRefund { refundOfExpenseID = nil }
             }
         } label: {
             HStack(spacing: 4) {
@@ -2593,7 +2738,7 @@ struct AddExpenseView: View {
     /// has been reached. Prevents accidental clutter in the chip strip.
     private var canSaveCurrentAsTemplate: Bool {
         guard !isEditing, isFormValid else { return false }
-        guard let amountValue = viewModel.parseAmount(amount), amountValue.isFinite, amountValue > 0 else {
+        guard let amountValue = resolvedAmount(), amountValue.isFinite, amountValue > 0 else {
             return false
         }
         let candidate = ExpenseTemplate(
@@ -2707,6 +2852,8 @@ struct AddExpenseView: View {
             if template.isRefund && !isRefund {
                 isRefund = true
             }
+            // A template fills the amount and never copies a refund link.
+            refundOfExpenseID = nil
             // Payment method follows the same additive rule: only fill in
             // when the form has none, so a user who manually picked one
             // before tapping the chip keeps their choice.
@@ -2757,7 +2904,7 @@ struct AddExpenseView: View {
     }
 
     private func saveCurrentAsTemplate() {
-        guard let amountValue = viewModel.parseAmount(amount), amountValue.isFinite, amountValue > 0 else {
+        guard let amountValue = resolvedAmount(), amountValue.isFinite, amountValue > 0 else {
             return
         }
         let trimmedName = templateNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3446,14 +3593,14 @@ struct AddExpenseView: View {
     private var isFormValid: Bool {
         if isEditing {
             // For editing, we only need a non-empty title and a valid amount
-            let parsedAmount = viewModel.parseAmount(amount)
+            let parsedAmount = resolvedAmount()
             // In edit mode, don't require the amount to be positive, just valid
             return !title.isEmpty && parsedAmount != nil
         } else {
             // For new expenses, we need a non-empty title and a positive amount
-            return !title.isEmpty && 
-                   !amount.isEmpty && 
-                   (viewModel.parseAmount(amount) ?? 0) > 0
+            return !title.isEmpty &&
+                   !amount.isEmpty &&
+                   (resolvedAmount() ?? 0) > 0
         }
     }
     
@@ -3496,7 +3643,7 @@ struct AddExpenseView: View {
     }
 
     private func handleSaveTap() {
-        guard let amountValue = viewModel.parseAmount(amount) else { return }
+        guard let amountValue = resolvedAmount() else { return }
         pendingAmountValue = amountValue
 
         if let onSave = onSave {
@@ -3528,6 +3675,7 @@ struct AddExpenseView: View {
                 paymentMethod,
                 receiptImagePath
             )
+            persistRefundLinkAfterEdit()
 
             SaveConfirmationReporter.report(
                 message: "Updated \(viewModel.formattedAmount(amountValue)) · \(savedCategoryDisplayName)"
@@ -3621,8 +3769,20 @@ struct AddExpenseView: View {
     
     // MARK: - Actions
     
+    /// The edit callback predates refund links, so the parent writes
+    /// the other fields and this writes the link onto the saved row.
+    private func persistRefundLinkAfterEdit() {
+        guard isEditing, let expenseId,
+              var saved = viewModel.expenses.first(where: { $0.id == expenseId }) else { return }
+        let link = isRefund ? refundOfExpenseID : nil
+        guard saved.refundOfExpenseID != link else { return }
+        saved.refundOfExpenseID = link
+        saved.isRefund = isRefund
+        viewModel.updateExpense(saved)
+    }
+
     private func addExpense() {
-        guard let amountValue = viewModel.parseAmount(amount) else { return }
+        guard let amountValue = resolvedAmount() else { return }
         
         // Enhanced haptic feedback sequence
         HapticManager.shared.mediumTap()
@@ -3642,7 +3802,8 @@ struct AddExpenseView: View {
             tags: tags.isEmpty ? nil : tags,
             isRefund: isRefund,
             paymentMethod: paymentMethod,
-            receiptImagePath: receiptImagePath
+            receiptImagePath: receiptImagePath,
+            refundOfExpenseID: isRefund ? refundOfExpenseID : nil
         )
         
         // Disk first (same `saveContext()` path as before). The

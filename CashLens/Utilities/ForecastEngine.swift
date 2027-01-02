@@ -247,12 +247,7 @@ enum ForecastEngine {
             if sub.nextDueDate >= horizonStart {
                 due = sub.nextDueDate
             } else {
-                due = Subscription.nextOccurrence(
-                    after: today,
-                    anchor: sub.startDate,
-                    frequency: sub.frequency,
-                    calendar: calendar
-                )
+                due = sub.nextOccurrence(after: today, calendar: calendar)
             }
 
             // Hard iteration cap so a malformed (non-advancing) cadence
@@ -265,12 +260,7 @@ enum ForecastEngine {
                     subscriptionByDay[day, default: 0] += sub.amount
                     subscriptionTotal += sub.amount
                 }
-                let next = Subscription.nextOccurrence(
-                    after: due,
-                    anchor: sub.startDate,
-                    frequency: sub.frequency,
-                    calendar: calendar
-                )
+                let next = sub.nextOccurrence(after: due, calendar: calendar)
                 guard next > due else { break }
                 due = next
                 safety += 1

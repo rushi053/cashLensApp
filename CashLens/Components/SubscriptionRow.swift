@@ -172,7 +172,7 @@ struct SubscriptionRow: View {
                 .lineLimit(1)
                 .layoutPriority(1)
 
-            Text("· \(subscription.frequency.displayName)")
+            Text("· \(subscription.scheduleLabel)")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(.secondary)
                 .lineLimit(1)

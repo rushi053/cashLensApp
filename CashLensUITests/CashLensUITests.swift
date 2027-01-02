@@ -501,6 +501,150 @@ final class CashLensUITests: XCTestCase {
         }
     }
 
+    /// The calculator row evaluates 120+45 and saves 165. The amount
+    /// field must stay on the decimal pad while the operators are used.
+    @MainActor
+    func testCalculatorSavesTheEvaluatedAmount() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES"
+        ]
+        app.launch()
+
+        let add = app.buttons["Add expense"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 12), "Add expense button missing")
+        add.tap()
+        XCTAssertTrue(app.staticTexts["Add New"].firstMatch.waitForExistence(timeout: 6), "Add Expense sheet did not appear")
+
+        let amountField = app.textFields.firstMatch
+        XCTAssertTrue(amountField.waitForExistence(timeout: 5), "Amount field missing")
+        amountField.tap()
+        amountField.typeText("120")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Decimal pad did not appear")
+        XCTAssertFalse(app.keys["q"].exists, "Amount field switched to the full keyboard")
+
+        app.buttons["Add"].firstMatch.tap()
+        amountField.typeText("45")
+        XCTAssertTrue(app.staticTexts["Running result"].firstMatch.waitForExistence(timeout: 3)
+                      || app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "165")).firstMatch.waitForExistence(timeout: 3),
+                      "Running result did not appear")
+        XCTAssertFalse(app.keys["q"].exists, "Using an operator switched the amount field to the full keyboard")
+
+        let titleField = app.textFields["What was it for?"].firstMatch
+        XCTAssertTrue(titleField.waitForExistence(timeout: 4), "Title field missing")
+        titleField.tap()
+        titleField.typeText("Calculator lunch")
+
+        let save = app.buttons["Add Expense"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 4), "Save button missing")
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Calculator lunch"].firstMatch.waitForExistence(timeout: 6), "Saved expense did not appear")
+    }
+
+    /// A refund can be linked to an earlier purchase, and the purchase
+    /// then shows the refund.
+    @MainActor
+    func testRefundCanLinkToTheOriginalExpense() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES"
+        ]
+        app.launch()
+
+        func saveExpense(amount: String, title: String, refund: Bool) {
+            let add = app.buttons["Add expense"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 8), "Add expense button missing")
+            add.tap()
+            XCTAssertTrue(app.staticTexts["Add New"].firstMatch.waitForExistence(timeout: 6))
+            let amountField = app.textFields.firstMatch
+            XCTAssertTrue(amountField.waitForExistence(timeout: 5))
+            amountField.tap()
+            amountField.typeText(amount)
+            let titleField = app.textFields["What was it for?"].firstMatch
+            XCTAssertTrue(titleField.waitForExistence(timeout: 4))
+            titleField.tap()
+            titleField.typeText(title)
+            if refund {
+                app.buttons["Mark as refund"].firstMatch.tap()
+                let link = app.buttons["Refund for None"].firstMatch
+                XCTAssertTrue(link.waitForExistence(timeout: 4), "Refund for row missing")
+                link.tap()
+                let original = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Link shoes")).firstMatch
+                XCTAssertTrue(original.waitForExistence(timeout: 4), "Original expense missing from the refund picker")
+                original.tap()
+            }
+            app.buttons["Add Expense"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 6), "\(title) did not appear")
+        }
+
+        saveExpense(amount: "40", title: "Link shoes", refund: false)
+        saveExpense(amount: "10", title: "Shoe refund", refund: true)
+
+        app.staticTexts["Link shoes"].firstMatch.tap()
+        let refunded = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Refunded")).firstMatch
+        XCTAssertTrue(refunded.waitForExistence(timeout: 6), "Original expense did not show the linked refund")
+    }
+
+    /// Custom interval: Every 3 months stays on the bill after save.
+    @MainActor
+    func testCustomSubscriptionIntervalSaves() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES"
+        ]
+        app.launch()
+
+        let you = app.tabBars.buttons["You"]
+        XCTAssertTrue(you.waitForExistence(timeout: 12), "Tab shell did not appear")
+        you.tap()
+        let subscriptions = app.staticTexts["Subscriptions"].firstMatch
+        var attempts = 0
+        while !subscriptions.isHittable && attempts < 8 {
+            app.swipeUp()
+            attempts += 1
+        }
+        XCTAssertTrue(subscriptions.waitForExistence(timeout: 4), "Subscriptions row missing")
+        subscriptions.tap()
+
+        let add = app.buttons["Add subscription"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 6), "Add subscription button missing")
+        add.tap()
+
+        let frequency = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Billing frequency")).firstMatch
+        XCTAssertTrue(frequency.waitForExistence(timeout: 6), "Frequency picker missing")
+        frequency.tap()
+        let custom = app.buttons["Custom…"].firstMatch
+        XCTAssertTrue(custom.waitForExistence(timeout: 4), "Custom frequency missing")
+        custom.tap()
+
+        let stepper = app.steppers.firstMatch
+        XCTAssertTrue(stepper.waitForExistence(timeout: 4), "Custom interval stepper missing")
+        stepper.buttons["Increment"].tap()
+
+        let name = app.textFields["Netflix, Spotify, Gym…"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 4), "Subscription name field missing")
+        name.tap()
+        name.typeText("Quarter filter")
+        let amountField = app.textFields.firstMatch
+        amountField.tap()
+        amountField.typeText("30")
+
+        let save = app.buttons["Add Subscription"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 4), "Add Subscription missing")
+        save.tap()
+        let label = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Every 3 months")).firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 6), "Custom interval label did not appear")
+    }
+
     @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {

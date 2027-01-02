@@ -86,6 +86,7 @@ extension ExpenseViewModel {
                 entity.isRefund = expense.isRefund
                 entity.paymentMethod = expense.paymentMethod?.rawValue
                 entity.receiptImagePath = expense.receiptImagePath
+                entity.refundOfExpenseID = expense.isRefund ? expense.refundOfExpenseID : nil
                 if let tagList = expense.tags, !tagList.isEmpty {
                     entity.tags = tagList as NSArray
                 } else {
@@ -140,6 +141,7 @@ extension ExpenseViewModel {
         let receiptPathsToCleanup = expensesToDelete.compactMap { $0.receiptImagePath }
         
         let deletedIds = Set(expensesToDelete.map { $0.id })
+        clearRefundLinks(pointingTo: deletedIds)
         do {
             // Use a batch request for better performance when deleting multiple expenses
             if expensesToDelete.count > 1 {
@@ -197,6 +199,7 @@ extension ExpenseViewModel {
             // Capture receipt filenames before delete so we can clean
             // them up after the save commits.
             let receiptPaths = results.compactMap { $0.receiptImagePath }
+            clearRefundLinks(pointingTo: [id])
             for entity in results {
                 viewContext.delete(entity)
             }
@@ -208,6 +211,30 @@ extension ExpenseViewModel {
             cleanupReceiptFiles(receiptPaths)
         } catch {
             print("Error deleting expense by ID: \(error.localizedDescription)")
+        }
+    }
+
+    /// Deleting a purchase unlinks its refunds. The refund rows stay,
+    /// so totals do not change; they simply stop pointing at a missing
+    /// expense.
+    private func clearRefundLinks(pointingTo ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        let request: NSFetchRequest<ExpenseEntity> = ExpenseEntity.fetchRequest()
+        request.predicate = NSPredicate(format: "refundOfExpenseID IN %@", Array(ids) as CVarArg)
+        do {
+            let linked = try viewContext.fetch(request)
+            guard !linked.isEmpty else { return }
+            for entity in linked {
+                entity.refundOfExpenseID = nil
+            }
+            // Persist the unlink before the purchase row is removed, so a
+            // failed delete cannot leave refunds pointing at nothing.
+            guard saveContext() else { return }
+            for i in expenses.indices where expenses[i].refundOfExpenseID.map(ids.contains) == true {
+                expenses[i].refundOfExpenseID = nil
+            }
+        } catch {
+            print("Error clearing refund links: \(error.localizedDescription)")
         }
     }
 
@@ -248,6 +275,7 @@ extension ExpenseViewModel {
             // Snapshot receipt paths before delete so the file cleanup
             // can run after the save (and after the entities are gone).
             let receiptPaths = entities.compactMap { $0.receiptImagePath }
+            clearRefundLinks(pointingTo: ids)
             for entity in entities {
                 viewContext.delete(entity)
             }

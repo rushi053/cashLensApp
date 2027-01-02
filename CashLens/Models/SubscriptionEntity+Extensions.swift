@@ -21,6 +21,9 @@ extension SubscriptionEntity {
         subscription.isActive = self.isActive
         subscription.reminderEnabled = self.reminderEnabled
         subscription.reminderDaysBefore = Int(self.reminderDaysBefore)
+        if let count = self.intervalCount?.intValue, let unit = self.intervalUnit {
+            subscription.applyCustomInterval(count: count, unit: unit)
+        }
         
         return subscription
     }
@@ -42,6 +45,8 @@ extension SubscriptionEntity {
         entity.isActive = subscription.isActive
         entity.reminderEnabled = subscription.reminderEnabled
         entity.reminderDaysBefore = Int16(subscription.reminderDaysBefore)
+        entity.intervalCount = subscription.hasCustomInterval ? NSNumber(value: subscription.intervalCount ?? 0) : nil
+        entity.intervalUnit = subscription.hasCustomInterval ? subscription.intervalUnit : nil
         
         return entity
     }
@@ -60,6 +65,8 @@ extension SubscriptionEntity {
         self.isActive = subscription.isActive
         self.reminderEnabled = subscription.reminderEnabled
         self.reminderDaysBefore = Int16(subscription.reminderDaysBefore)
+        self.intervalCount = subscription.hasCustomInterval ? NSNumber(value: subscription.intervalCount ?? 0) : nil
+        self.intervalUnit = subscription.hasCustomInterval ? subscription.intervalUnit : nil
     }
 }
 

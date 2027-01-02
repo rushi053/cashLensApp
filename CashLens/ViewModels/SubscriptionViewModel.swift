@@ -124,10 +124,9 @@ class SubscriptionViewModel: NSObject, ObservableObject {
         // picks up at the next renewal instead of showing them overdue.
         if updatedSubscription.isActive,
            updatedSubscription.nextDueDate < Calendar.current.startOfDay(for: Date()) {
-            updatedSubscription.nextDueDate = Subscription.firstDueDate(
-                startDate: updatedSubscription.startDate,
-                frequency: updatedSubscription.frequency
-            )
+            let startOfToday = Calendar.current.startOfDay(for: Date())
+            let reference = max(updatedSubscription.startDate, startOfToday.addingTimeInterval(-1))
+            updatedSubscription.nextDueDate = updatedSubscription.nextOccurrence(after: reference)
         }
         await updateSubscription(updatedSubscription)
     }
@@ -234,7 +233,7 @@ class SubscriptionViewModel: NSObject, ObservableObject {
     // MARK: - Statistics
     
     func monthlyEquivalentAmount(for subscription: Subscription) -> Double {
-        subscription.frequency.monthlyEquivalent(of: subscription.amount)
+        subscription.monthlyEquivalentAmount()
     }
     
     var totalMonthlyAmount: Double {

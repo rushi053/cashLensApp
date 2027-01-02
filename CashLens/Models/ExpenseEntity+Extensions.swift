@@ -24,6 +24,7 @@ extension ExpenseEntity {
         // `Expense.receiptImagePath` doc for why; `ReceiptStorage` resolves
         // the actual URL from this filename at read time.
         entity.receiptImagePath = expense.receiptImagePath
+        entity.refundOfExpenseID = expense.isRefund ? expense.refundOfExpenseID : nil
         if let tagList = expense.tags, !tagList.isEmpty {
             entity.tags = tagList as NSArray
         } else {
@@ -48,7 +49,8 @@ extension ExpenseEntity {
             tags: decodedTags(),
             isRefund: self.isRefund,
             paymentMethod: PaymentMethod.tolerant(from: self.paymentMethod),
-            receiptImagePath: self.receiptImagePath
+            receiptImagePath: self.receiptImagePath,
+            refundOfExpenseID: self.refundOfExpenseID
         )
     }
 
