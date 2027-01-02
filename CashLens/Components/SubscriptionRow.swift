@@ -144,7 +144,7 @@ struct SubscriptionRow: View {
             contextMenuContent
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(subscription.name), \(subscription.formattedAmount), \(statusText)")
+        .accessibilityLabel("\(subscription.name), \(subscription.formattedAmount), \(subscription.scheduleLabel), \(statusText)")
         .accessibilityHint(showMarkAsPaid
             ? "Tap to edit. Use Mark paid, or long-press for more actions."
             : "Tap to edit. Long-press for more actions. Mark paid appears when this bill is due today or overdue.")
@@ -170,13 +170,6 @@ struct SubscriptionRow: View {
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundColor(.primary)
                 .lineLimit(1)
-                .layoutPriority(1)
-
-            Text("· \(subscription.scheduleLabel)")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
         }
     }
 
@@ -186,10 +179,11 @@ struct SubscriptionRow: View {
                 .fill(statusColor)
                 .frame(width: 6, height: 6)
 
-            Text(statusText)
+            Text("\(subscription.scheduleLabel) · \(statusText)")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(statusColor)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -31,25 +31,30 @@ struct RefundLinkPicker: View {
                         selection = expense.id
                         dismiss()
                     } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(expense.title)
-                                    .foregroundColor(.primary)
-                                    .lineLimit(2)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(expense.title)
+                                .foregroundColor(.primary)
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                            HStack {
                                 Text(expense.date.formatted(date: .abbreviated, time: .omitted))
                                     .font(.caption)
                                     .foregroundColor(.secondary)
+                                Spacer()
+                                Text(formattedAmount(expense.amount))
+                                    .foregroundColor(.primary)
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
                             }
-                            Spacer()
-                            Text(formattedAmount(expense.amount))
-                                .foregroundColor(.primary)
-                                .monospacedDigit()
                         }
+                        .padding(.vertical, 4)
                     }
                     .accessibilityLabel("\(expense.title), \(formattedAmount(expense.amount))")
                 }
             }
             .searchable(text: $query, prompt: "Search expenses")
+            .safeAreaPadding(.bottom, 8)
             .navigationTitle("Refund for")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

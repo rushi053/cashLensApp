@@ -608,7 +608,7 @@ struct AddExpenseView: View {
                 selection: $refundOfExpenseID,
                 formattedAmount: viewModel.formattedAmount
             )
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
         .alert("About Templates", isPresented: $showingTemplatesInfo) {
@@ -971,16 +971,32 @@ struct AddExpenseView: View {
         Button {
             showingRefundPicker = true
         } label: {
-            HStack {
-                Text("Refund for")
-                    .foregroundColor(.primary)
-                Spacer()
-                Text(refundLinkTitle)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("Refund for")
+                        .foregroundColor(.primary)
+                        .fixedSize()
+                    Spacer()
+                    Text(refundLinkTitle)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Refund for")
+                        .foregroundColor(.primary)
+                    HStack {
+                        Text(refundLinkTitle)
+                            .foregroundColor(.secondary)
+                            .lineLimit(2)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+                    }
+                }
             }
             .font(.subheadline)
             .padding(.horizontal, Theme.Spacing.lg)
