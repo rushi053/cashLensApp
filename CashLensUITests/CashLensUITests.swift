@@ -813,9 +813,9 @@ final class CashLensUITests: XCTestCase {
             XCTAssertTrue(chip.waitForExistence(timeout: 4), "\(mode) missing at XXXL")
             chip.tap()
         }
-        app.buttons["Close"].firstMatch.tap()
+        tapHittableClose(app)
         if app.buttons["Close"].firstMatch.waitForExistence(timeout: 2) {
-            app.buttons["Close"].firstMatch.tap()
+            tapHittableClose(app)
         }
 
         let you = app.tabBars.buttons["You"].exists ? app.tabBars.buttons["You"] : app.buttons["You"].firstMatch
@@ -839,7 +839,7 @@ final class CashLensUITests: XCTestCase {
         app.buttons["Settle up"].tap()
         XCTAssertTrue(app.staticTexts["Settle up"].waitForExistence(timeout: 6), "Settle up sheet missing at XXXL")
         XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 4), "Settle up Save missing at XXXL")
-        app.buttons["Close"].firstMatch.tap()
+        tapHittableClose(app)
 
         let remind = app.buttons["Remind"].firstMatch
         XCTAssertTrue(remind.waitForExistence(timeout: 4), "Remind missing at XXXL")
@@ -853,8 +853,8 @@ final class CashLensUITests: XCTestCase {
             footerScrolls += 1
         }
         XCTAssertTrue(footer.waitForExistence(timeout: 4), "Reminder footer missing at XXXL")
-        app.buttons["Close"].firstMatch.tap()
-        app.buttons["Close"].firstMatch.tap()
+        tapHittableClose(app)
+        tapHittableClose(app)
 
         let trips = app.buttons["Trips"].firstMatch
         XCTAssertTrue(trips.waitForExistence(timeout: 4), "Trips segment missing at XXXL")
@@ -864,6 +864,12 @@ final class CashLensUITests: XCTestCase {
         trip.tap()
         let simplify = app.buttons["Simplify"].firstMatch
         XCTAssertTrue(simplify.waitForExistence(timeout: 6), "Simplify missing at XXXL")
+        var simplifyScrolls = 0
+        while !simplify.isHittable && simplifyScrolls < 4 {
+            app.swipeUp()
+            simplifyScrolls += 1
+        }
+        XCTAssertTrue(simplify.isHittable, "Simplify was not hittable at XXXL")
         simplify.tap()
         let payment = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "pays")).firstMatch
         XCTAssertTrue(payment.waitForExistence(timeout: 6), "Suggested payment missing at XXXL")
@@ -973,6 +979,16 @@ final class CashLensUITests: XCTestCase {
         }
         app.launch()
         return app
+    }
+
+    /// Several sheets stay in the accessibility tree, each with a Close
+    /// button. At accessibility sizes the first match is often not the
+    /// one on screen, and tapping it does nothing.
+    private func tapHittableClose(_ app: XCUIApplication) {
+        let closes = app.buttons.matching(NSPredicate(format: "label == %@", "Close"))
+        let hittable = closes.allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(hittable, "No hittable Close button")
+        hittable?.tap()
     }
 
     private func openSplits(_ app: XCUIApplication) {

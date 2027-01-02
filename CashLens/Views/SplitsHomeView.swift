@@ -931,13 +931,33 @@ struct TripDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: group?.name ?? SplitStrings.tripsSegment, onClose: { dismiss() }) {
-                Button(SplitStrings.tripShare) { showingShare = true }
-                    .font(Theme.Typography.rowTitle)
-                    .foregroundColor(.appPrimary)
+            // At accessibility sizes "Share summary" grows wider than the
+            // gap beside the trip name and draws over it. The action moves
+            // under the header so the name stays readable.
+            if dynamicTypeSize.isAccessibilitySize {
+                SheetHeader(title: group?.name ?? SplitStrings.tripsSegment, onClose: { dismiss() })
+            } else {
+                SheetHeader(title: group?.name ?? SplitStrings.tripsSegment, onClose: { dismiss() }) {
+                    Button(SplitStrings.tripShare) { showingShare = true }
+                        .font(Theme.Typography.rowTitle)
+                        .foregroundColor(.appPrimary)
+                }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
+                    // Kept in the scroll view so a wrapped "Share summary"
+                    // cannot sit on top of the trip content underneath it.
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Button { showingShare = true } label: {
+                            Text(SplitStrings.tripShare)
+                                .font(Theme.Typography.rowTitle)
+                                .foregroundColor(.appPrimary)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if let group {
                         Text(tripLine(group))
                             .font(Theme.Typography.numeric)

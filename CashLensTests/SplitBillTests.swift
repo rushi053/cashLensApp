@@ -604,4 +604,23 @@ struct SplitTripAccessTests {
         #expect(avatar.contains("accessibilityElementsHidden = true"))
         #expect(avatar.contains("label.isAccessibilityElement = false"))
     }
+
+    @Test func tripShareMovesBelowTheHeaderAtAccessibilitySizes() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let home = try String(contentsOf: root.appendingPathComponent("CashLens/Views/SplitsHomeView.swift"), encoding: .utf8)
+        let start = try #require(home.range(of: "struct TripDetailView"))
+        let body = String(home[start.lowerBound...])
+        #expect(body.contains("dynamicTypeSize.isAccessibilitySize"))
+        #expect(body.contains("Text(SplitStrings.tripShare)"))
+        let header = try #require(body.range(of: "if dynamicTypeSize.isAccessibilitySize"))
+        let stacked = String(body[header.lowerBound...].prefix(280))
+        #expect(stacked.contains("SheetHeader(title: group?.name ?? SplitStrings.tripsSegment, onClose: { dismiss() })"))
+        #expect(!stacked.contains("Button(SplitStrings.tripShare)"))
+        let scroll = try #require(body.range(of: "ScrollView"))
+        let scrolled = String(body[scroll.lowerBound...].prefix(900))
+        #expect(scrolled.contains("Text(SplitStrings.tripShare)"))
+        #expect(scrolled.contains(".fixedSize(horizontal: false, vertical: true)"))
+    }
 }
