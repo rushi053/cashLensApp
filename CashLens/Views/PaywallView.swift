@@ -105,7 +105,7 @@ struct PaywallView: View {
         Feature(id: "tags", icon: "tag.fill", title: "Find any expense in seconds", subtitle: "Tag trips, reimbursements & shared costs, then filter by tag"),
         Feature(id: "reports", icon: "doc.richtext.fill", title: "Share polished reports", subtitle: "Professional PDF spending reports in one tap"),
         Feature(id: "themes", icon: "paintpalette.fill", title: "Make it feel like yours", subtitle: "Custom accent themes & alternate app icons"),
-        Feature(id: "trips", icon: "suitcase.fill", title: "Trips with fewest-payment settle-up", subtitle: "Fewest payments. Nobody's balance changes.")
+        Feature(id: "trips", icon: "suitcase.fill", title: "Trips with fewest-payment settle-up", subtitle: "")
     ]
 
     /// Only surfaced when the user arrives from the import flow — it
@@ -173,7 +173,7 @@ struct PaywallView: View {
             return Spotlight(
                 icon: "suitcase.fill",
                 title: "Trips with fewest-payment settle-up",
-                message: "Fewest payments. Nobody's balance changes.",
+                message: "Trips with fewest-payment settle-up",
                 showsChart: false
             )
         case "insights":
@@ -468,10 +468,12 @@ struct PaywallView: View {
                 .font(Theme.Typography.rowTitle)
                 .foregroundColor(.primary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(subtitle)
-                .font(Theme.Typography.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(Theme.Typography.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         let check = Image(systemName: "checkmark")
             .font(.system(size: 12, weight: .bold))

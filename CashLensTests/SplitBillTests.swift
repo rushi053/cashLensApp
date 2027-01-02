@@ -478,37 +478,82 @@ struct SplitTripAccessTests {
     }
 
     @Test func noCodePathDeletesOrHidesTripsForFreeLapsedOrTestFlightUsers() throws {
+        #expect(!SplitAccess.tripsDefaultToFree)
+        #expect(!SplitAccess.tripsUnlocked(isPro: false))
+        #expect(SplitAccess.tripsUnlocked(isPro: true))
+
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let sources = root.appendingPathComponent("CashLens")
-        let enumerator = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
+        let folders = ["CashLens", "Shared", "CashLensWidgets"]
         var clearCalls: [String] = []
         var groupDeletes: [String] = []
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            if text.contains("clearSplitData()") {
-                clearCalls.append(url.lastPathComponent)
+        for folder in folders {
+            let sources = root.appendingPathComponent(folder)
+            guard FileManager.default.fileExists(atPath: sources.path) else { continue }
+            let enumerator = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
+            for case let url as URL in enumerator where url.pathExtension == "swift" {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                if text.contains("clearSplitData()") {
+                    clearCalls.append(url.lastPathComponent)
+                }
+                if text.contains("SplitGroupEntity") && (text.contains("context.delete") || text.contains("NSBatchDeleteRequest")) {
+                    groupDeletes.append(url.lastPathComponent)
+                }
+                // TestFlight and App Store builds share the Release binary.
+                // Trip storage must not branch on the receipt or the build channel.
+                #expect(!text.contains("sandboxReceipt"), "\(url.lastPathComponent) branches on the receipt")
+                #expect(!text.contains("appStoreReceiptURL"), "\(url.lastPathComponent) reads the receipt")
             }
-            if text.contains("SplitGroupEntity") && (text.contains("context.delete") || text.contains("NSBatchDeleteRequest")) {
-                groupDeletes.append(url.lastPathComponent)
-            }
-            #expect(!text.contains("sandboxReceipt"), "\(url.lastPathComponent) branches on the receipt")
         }
         #expect(Set(clearCalls) == Set(["ExpenseViewModel+Splits.swift", "ExpenseViewModel+Maintenance.swift"]))
         let maintenance = try String(contentsOf: root.appendingPathComponent("CashLens/ViewModels/ExpenseViewModel+Maintenance.swift"), encoding: .utf8)
         #expect(maintenance.contains("func clearAllData()"))
         #expect(maintenance.contains("clearSplitData()"))
         #expect(!maintenance.contains("isPro"))
+        #expect(!maintenance.contains("SplitAccess"))
         #expect(Set(groupDeletes) == Set(["ExpenseViewModel+Splits.swift", "BackupImporter.swift"]))
 
-        let home = try String(contentsOf: root.appendingPathComponent("CashLens/Views/SplitsHomeView.swift"), encoding: .utf8)
-        #expect(home.contains("TripsSection("))
-        #expect(!home.contains("segment == 1 && SplitAccess.tripsUnlocked"))
         let splits = try String(contentsOf: root.appendingPathComponent("CashLens/ViewModels/ExpenseViewModel+Splits.swift"), encoding: .utf8)
         #expect(splits.contains("canCreateTrip"))
         #expect(splits.contains("canAssignExpense"))
         #expect(splits.contains("splitGroups = fetchGroups()"))
+        let fetchStart = try #require(splits.range(of: "private func fetchGroups()"))
+        let fetchBody = String(splits[fetchStart.lowerBound...].prefix(280))
+        #expect(fetchBody.contains("NSFetchRequest<SplitGroupEntity>"))
+        #expect(!fetchBody.contains("predicate"))
+        #expect(!fetchBody.contains("isPro"))
+        #expect(!fetchBody.contains("SplitAccess"))
+
+        let home = try String(contentsOf: root.appendingPathComponent("CashLens/Views/SplitsHomeView.swift"), encoding: .utf8)
+        #expect(home.contains("TripsSection("))
+        #expect(!home.contains("segment == 1 && SplitAccess.tripsUnlocked"))
+        let tripsStart = try #require(home.range(of: "struct TripsSection"))
+        let afterTrips = home[tripsStart.upperBound...]
+        let tripsEnd = afterTrips.range(of: "\nstruct ")?.lowerBound ?? home.endIndex
+        let tripsBody = String(home[tripsStart.lowerBound..<tripsEnd])
+        #expect(tripsBody.contains("viewModel.splitGroups.filter { !$0.isArchived }"))
+        #expect(tripsBody.contains("viewModel.splitGroups.filter(\\.isArchived)"))
+        #expect(!tripsBody.contains("isPro"))
+        #expect(!tripsBody.contains("SplitAccess"))
+
+        let importer = try String(contentsOf: root.appendingPathComponent("CashLens/Backup/BackupImporter.swift"), encoding: .utf8)
+        #expect(importer.contains("wipeStore"))
+        #expect(!importer.contains("isPro"))
+        #expect(!importer.contains("SplitAccess"))
+        let exporter = try String(contentsOf: root.appendingPathComponent("CashLens/Backup/BackupExporter.swift"), encoding: .utf8)
+        #expect(exporter.contains("SplitGroupEntity"))
+        #expect(!exporter.contains("isPro"))
+        #expect(!exporter.contains("SplitAccess"))
+
         let pro = try String(contentsOf: root.appendingPathComponent("CashLens/Models/ProManager.swift"), encoding: .utf8)
         #expect(pro.contains("CLForcePro"))
         #expect(pro.contains("#if DEBUG"))
+        #expect(!pro.contains("SplitGroup"))
+        #expect(!pro.contains("clearSplitData"))
+
+        let paywall = try String(contentsOf: root.appendingPathComponent("CashLens/Views/PaywallView.swift"), encoding: .utf8)
+        #expect(paywall.contains("Trips with fewest-payment settle-up"))
+        let features = try String(contentsOf: root.appendingPathComponent("PRO_FEATURES.md"), encoding: .utf8)
+        #expect(features.contains("Basic split bills: people, balances, settle up, and reminders"))
+        #expect(features.contains("**Pro:** Trips with fewest-payment settle-up"))
     }
 }
