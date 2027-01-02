@@ -145,7 +145,7 @@ struct ExpenseCard: View, Equatable {
             categoryIconView
 
             VStack(alignment: .leading, spacing: 6) {
-                titleLine(lineLimit: 3)
+                titleLine(lineLimit: 3, badgesBelow: true)
                 categoryLine(noteLimit: 2)
                 if let tags = expense.tags, !tags.isEmpty {
                     tagsRow(tags: tags)
@@ -159,14 +159,33 @@ struct ExpenseCard: View, Equatable {
         }
     }
 
-    private func titleLine(lineLimit: Int) -> some View {
-        HStack(spacing: 6) {
-            Text(expense.title)
-                .font(Theme.Typography.rowTitle)
-                .foregroundColor(.primary)
-                .lineLimit(lineLimit)
-                .fixedSize(horizontal: false, vertical: true)
+    private func titleLine(lineLimit: Int, badgesBelow: Bool = false) -> some View {
+        let title = Text(expense.title)
+            .font(Theme.Typography.rowTitle)
+            .foregroundColor(.primary)
+            .lineLimit(lineLimit)
+            .fixedSize(horizontal: false, vertical: true)
 
+        return Group {
+            if badgesBelow {
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    if expense.isRefund || linkedRefundTotal > 0 || expense.receiptImagePath != nil {
+                        titleBadges
+                    }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    title
+                    titleBadges
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var titleBadges: some View {
+        HStack(spacing: 6) {
             if expense.isRefund {
                 refundBadge
             } else if linkedRefundTotal > 0 {

@@ -704,19 +704,16 @@ struct QuickSearchView: View {
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+                // At accessibility sizes the Refunded pill sits beside
+                // the title and cuts it to a few letters. Put the pill
+                // under the title so the name stays whole.
+                if dynamicTypeSize.isAccessibilitySize {
                     highlightedTitle(expense.title, query: query)
-                    if !expense.isRefund {
-                        let refunded = RefundLinking.linkedRefundTotal(for: expense.id, in: viewModel.expenses)
-                        if refunded > 0 {
-                            Text("Refunded")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(.green)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(Color.green.opacity(0.14)))
-                                .accessibilityLabel("Refunded \(viewModel.formattedAmount(refunded))")
-                        }
+                    refundedBadge(for: expense)
+                } else {
+                    HStack(spacing: 6) {
+                        highlightedTitle(expense.title, query: query)
+                        refundedBadge(for: expense)
                     }
                 }
 
@@ -818,12 +815,30 @@ struct QuickSearchView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(.primary)
             )
-            .lineLimit(1)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+            .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.primary)
-                .lineLimit(1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func refundedBadge(for expense: Expense) -> some View {
+        if !expense.isRefund {
+            let refunded = RefundLinking.linkedRefundTotal(for: expense.id, in: viewModel.expenses)
+            if refunded > 0 {
+                Text("Refunded")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.green)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.green.opacity(0.14)))
+                    .accessibilityLabel("Refunded \(viewModel.formattedAmount(refunded))")
+            }
         }
     }
 

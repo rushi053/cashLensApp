@@ -20,6 +20,7 @@ struct SubscriptionRow: View {
     let onMarkPaid: (() -> Void)?
     var onSkip: (() -> Void)? = nil
     let onDelete: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // MARK: - Derived
 
@@ -103,24 +104,15 @@ struct SubscriptionRow: View {
         // buttons resolve taps unreliably (the outer one can swallow the
         // inner's hit). With `onTapGesture` on the container, the child
         // Button always wins for taps on itself.
-        HStack(spacing: Theme.Spacing.lg) {
-            iconBadge
-
-            VStack(alignment: .leading, spacing: 4) {
-                titleLine
-                statusLine
-                if let monthlyEquivalentText, subscription.isActive,
-                   subscription.frequency != .monthly {
-                    Text("≈ \(monthlyEquivalentText)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                }
+        Group {
+            // At accessibility sizes the amount and Mark paid refuse
+            // to shrink, so a side-by-side row clips the bill name
+            // and the custom schedule. Stack them under the title.
+            if dynamicTypeSize.isAccessibilitySize {
+                accessibilityRow
+            } else {
+                standardRow
             }
-
-            Spacer(minLength: Theme.Spacing.sm)
-
-            trailing
         }
         .padding(Theme.Spacing.lg)
         // `cardSurface()` already paints the elevation (crisp + soft
@@ -164,62 +156,115 @@ struct SubscriptionRow: View {
         }
     }
 
-    private var titleLine: some View {
-        HStack(spacing: 6) {
-            Text(subscription.name)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .foregroundColor(.primary)
-                .lineLimit(1)
+    private var standardRow: some View {
+        HStack(spacing: Theme.Spacing.lg) {
+            iconBadge
+
+            VStack(alignment: .leading, spacing: 4) {
+                titleLine(lineLimit: 1)
+                statusLine(lineLimit: 2)
+                monthlyEquivalent(lineLimit: 1)
+            }
+
+            Spacer(minLength: Theme.Spacing.sm)
+
+            trailing
         }
     }
 
-    private var statusLine: some View {
-        HStack(spacing: 6) {
+    private var accessibilityRow: some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.lg) {
+            iconBadge
+
+            VStack(alignment: .leading, spacing: 6) {
+                titleLine(lineLimit: 3)
+                statusLine(lineLimit: 4)
+                monthlyEquivalent(lineLimit: 2)
+                HStack(alignment: .center, spacing: Theme.Spacing.sm) {
+                    amountText
+                    Spacer(minLength: Theme.Spacing.sm)
+                    trailingAction
+                }
+            }
+        }
+    }
+
+    private func titleLine(lineLimit: Int) -> some View {
+        Text(subscription.name)
+            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .foregroundColor(.primary)
+            .lineLimit(lineLimit)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func statusLine(lineLimit: Int) -> some View {
+        HStack(alignment: .top, spacing: 6) {
             Circle()
                 .fill(statusColor)
                 .frame(width: 6, height: 6)
+                .padding(.top, 5)
 
             Text("\(subscription.scheduleLabel) · \(statusText)")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(statusColor)
-                .lineLimit(2)
+                .lineLimit(lineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func monthlyEquivalent(lineLimit: Int) -> some View {
+        if let monthlyEquivalentText, subscription.isActive,
+           subscription.frequency != .monthly {
+            Text("≈ \(monthlyEquivalentText)")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(lineLimit)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var trailing: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Text(subscription.formattedAmount)
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundColor(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            amountText
+            trailingAction
+        }
+    }
 
-            if showMarkAsPaid, let onMarkPaid {
-                Button {
-                    HapticManager.shared.mediumTap()
-                    onMarkPaid()
-                    HapticManager.shared.success()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .bold))
-                        Text("Mark paid")
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.appPrimary)
-                    .clipShape(Capsule())
-                    .shadow(color: Color.appPrimary.opacity(0.3), radius: 4, x: 0, y: 2)
+    private var amountText: some View {
+        Text(subscription.formattedAmount)
+            .font(.system(size: 17, weight: .semibold, design: .rounded))
+            .foregroundColor(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    @ViewBuilder
+    private var trailingAction: some View {
+        if showMarkAsPaid, let onMarkPaid {
+            Button {
+                HapticManager.shared.mediumTap()
+                onMarkPaid()
+                HapticManager.shared.success()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                    Text("Mark paid")
+                        .font(.system(size: 12, weight: .semibold))
                 }
-                .buttonStyle(.plain)
-            } else if subscription.reminderEnabled && subscription.isActive {
-                Image(systemName: "bell.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.secondary.opacity(0.6))
+                .foregroundColor(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.appPrimary)
+                .clipShape(Capsule())
+                .shadow(color: Color.appPrimary.opacity(0.3), radius: 4, x: 0, y: 2)
             }
+            .buttonStyle(.plain)
+        } else if subscription.reminderEnabled && subscription.isActive {
+            Image(systemName: "bell.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.secondary.opacity(0.6))
         }
     }
 

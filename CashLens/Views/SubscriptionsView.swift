@@ -192,8 +192,8 @@ struct SubscriptionsView: View {
                     Text(yearlyFootprintLine)
                         .font(.footnote.weight(.medium))
                         .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.numericText())
                 }
             }
