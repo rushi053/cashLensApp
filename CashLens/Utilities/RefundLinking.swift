@@ -22,13 +22,15 @@ enum RefundLinking {
             .sorted { $0.date > $1.date }
     }
 
-    /// Earlier purchases a refund can point at, newest first.
-    static func candidates(forRefundOn date: Date, excluding refundID: UUID?, in expenses: [Expense]) -> [Expense] {
-        expenses
+    /// Purchases a refund can point at, newest first. Same calendar day
+    /// counts, even when the purchase was logged later that day.
+    static func candidates(forRefundOn date: Date, excluding refundID: UUID?, in expenses: [Expense], calendar: Calendar = .current) -> [Expense] {
+        let refundDay = calendar.startOfDay(for: date)
+        return expenses
             .filter { expense in
                 !expense.isRefund
                     && expense.id != refundID
-                    && expense.date <= date
+                    && calendar.startOfDay(for: expense.date) <= refundDay
             }
             .sorted { $0.date > $1.date }
     }

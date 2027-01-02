@@ -598,6 +598,19 @@ struct AddExpenseView: View {
                 .presentationDetents(detents(for: editor))
                 .presentationDragIndicator(.visible)
         }
+        // Present from the sheet root. A sheet attached inside the
+        // scrolling form does not appear, which left Refund for inert.
+        .sheet(isPresented: $showingRefundPicker) {
+            RefundLinkPicker(
+                expenses: viewModel.expenses,
+                refundDate: date,
+                refundID: expenseId,
+                selection: $refundOfExpenseID,
+                formattedAmount: viewModel.formattedAmount
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .alert("About Templates", isPresented: $showingTemplatesInfo) {
             Button("Got it", role: .cancel) { }
         } message: {
@@ -971,18 +984,11 @@ struct AddExpenseView: View {
             }
             .font(.subheadline)
             .padding(.horizontal, Theme.Spacing.lg)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Refund for \(refundLinkTitle)")
-        .sheet(isPresented: $showingRefundPicker) {
-            RefundLinkPicker(
-                expenses: viewModel.expenses,
-                refundDate: date,
-                refundID: expenseId,
-                selection: $refundOfExpenseID,
-                formattedAmount: viewModel.formattedAmount
-            )
-        }
     }
 
     private var refundLinkTitle: String {

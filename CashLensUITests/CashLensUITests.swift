@@ -519,6 +519,7 @@ final class CashLensUITests: XCTestCase {
         add.tap()
         XCTAssertTrue(app.staticTexts["Add New"].firstMatch.waitForExistence(timeout: 6), "Add Expense sheet did not appear")
 
+        clearRestoredDraft(app)
         let amountField = app.textFields.firstMatch
         XCTAssertTrue(amountField.waitForExistence(timeout: 5), "Amount field missing")
         amountField.tap()
@@ -528,8 +529,7 @@ final class CashLensUITests: XCTestCase {
 
         app.buttons["Add"].firstMatch.tap()
         amountField.typeText("45")
-        XCTAssertTrue(app.staticTexts["Running result"].firstMatch.waitForExistence(timeout: 3)
-                      || app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "165")).firstMatch.waitForExistence(timeout: 3),
+        XCTAssertTrue(app.staticTexts["Running result $165.00"].firstMatch.waitForExistence(timeout: 4),
                       "Running result did not appear")
         XCTAssertFalse(app.keys["q"].exists, "Using an operator switched the amount field to the full keyboard")
 
@@ -541,7 +541,33 @@ final class CashLensUITests: XCTestCase {
         let save = app.buttons["Add Expense"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 4), "Save button missing")
         save.tap()
-        XCTAssertTrue(app.staticTexts["Calculator lunch"].firstMatch.waitForExistence(timeout: 6), "Saved expense did not appear")
+        let saved = app.staticTexts["Calculator lunch"].firstMatch
+        if !saved.waitForExistence(timeout: 3) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(saved.waitForExistence(timeout: 6), "Saved expense did not appear")
+        XCTAssertTrue(app.staticTexts["$165.00"].firstMatch.waitForExistence(timeout: 4), "Saved amount was not 165")
+    }
+
+    /// A leftover draft from an earlier sheet must not change the amount
+    /// or title the next test types.
+    @MainActor
+    private func clearRestoredDraft(_ app: XCUIApplication) {
+        if app.buttons["Refund mode on. Tap to mark as expense."].firstMatch.waitForExistence(timeout: 1) {
+            app.buttons["Refund mode on. Tap to mark as expense."].firstMatch.tap()
+        }
+        let delete = app.buttons["Delete"].firstMatch
+        let amountField = app.textFields.firstMatch
+        var steps = 0
+        while let value = amountField.value as? String, !value.isEmpty, steps < 24 {
+            delete.tap()
+            steps += 1
+        }
+        let titleField = app.textFields["What was it for?"].firstMatch
+        if let title = titleField.value as? String, !title.isEmpty, title != "What was it for?" {
+            titleField.tap()
+            titleField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: title.count))
+        }
     }
 
     /// A refund can be linked to an earlier purchase, and the purchase
@@ -562,6 +588,7 @@ final class CashLensUITests: XCTestCase {
             XCTAssertTrue(add.waitForExistence(timeout: 8), "Add expense button missing")
             add.tap()
             XCTAssertTrue(app.staticTexts["Add New"].firstMatch.waitForExistence(timeout: 6))
+            clearRestoredDraft(app)
             let amountField = app.textFields.firstMatch
             XCTAssertTrue(amountField.waitForExistence(timeout: 5))
             amountField.tap()
@@ -574,7 +601,11 @@ final class CashLensUITests: XCTestCase {
                 app.buttons["Mark as refund"].firstMatch.tap()
                 let link = app.buttons["Refund for None"].firstMatch
                 XCTAssertTrue(link.waitForExistence(timeout: 4), "Refund for row missing")
+                if !link.isHittable {
+                    app.scrollViews.firstMatch.swipeUp()
+                }
                 link.tap()
+                XCTAssertTrue(app.navigationBars["Refund for"].waitForExistence(timeout: 4), "Refund picker did not open")
                 let original = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Link shoes")).firstMatch
                 XCTAssertTrue(original.waitForExistence(timeout: 4), "Original expense missing from the refund picker")
                 original.tap()

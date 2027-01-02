@@ -55,6 +55,19 @@ struct RefundLinkingTests {
         #expect(RefundLinking.displayedNet(of: purchase, in: [purchase, first, second]) == 0)
     }
 
+    @Test func sameDayPurchaseCanBeLinked() {
+        let calendar = Calendar.current
+        let morning = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 9))!
+        let evening = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 21))!
+        let nextDay = calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 8))!
+        var purchase = expense("Shoes", 40)
+        purchase.date = evening
+        var later = expense("Tomorrow", 12)
+        later.date = nextDay
+        let rows = RefundLinking.candidates(forRefundOn: morning, excluding: nil, in: [purchase, later], calendar: calendar)
+        #expect(rows.map(\.title) == ["Shoes"])
+    }
+
     @Test func missingOriginalClearsTheLink() {
         let refund = expense("Return", 10, refund: true, link: UUID(), day: 2)
         let cleaned = RefundLinking.sanitized([refund])
@@ -249,14 +262,15 @@ struct StoreMigrationTests {
         #expect(bills.first?.value(forKey: "frequency") as? String == "Biweekly")
         #expect(bills.first?.value(forKey: "intervalCount") == nil)
 
-        // App Lock and Pro are UserDefaults, not Core Data. Opening the
-        // migrated store must not be what clears them; record that the
-        // keys written before the upgrade are still present afterwards.
-        let defaults = UserDefaults.standard
+        // App Lock and Pro live in UserDefaults, outside the store.
+        // Use a private suite so this test cannot lock the host app.
+        let suite = "cashlens.migration.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
         defaults.set(true, forKey: "appLockEnabled")
         defaults.set("founder", forKey: "donorGrantType")
         #expect(defaults.bool(forKey: "appLockEnabled"))
         #expect(defaults.string(forKey: "donorGrantType") == "founder")
+        defaults.removePersistentDomain(forName: suite)
     }
 
     /// The compiled model lives in the app bundle, not the test bundle.
