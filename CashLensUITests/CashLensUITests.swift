@@ -343,9 +343,14 @@ final class CashLensUITests: XCTestCase {
         XCTAssertTrue(subscriptions.isHittable, "Subscriptions filter was clipped off screen")
 
         // The filter header used to fill the phone, so the ledger
-        // never appeared. An empty store shows this title.
+        // never appeared. An empty store shows this title; a store
+        // with rows shows the day summary instead.
         let empty = app.staticTexts["Nothing here yet"].firstMatch
-        XCTAssertTrue(empty.waitForExistence(timeout: 4), "Activity list stayed off screen at large text")
+        let daySummary = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "expenses ·")).firstMatch
+        XCTAssertTrue(
+            empty.waitForExistence(timeout: 4) || daySummary.waitForExistence(timeout: 2),
+            "Activity list stayed off screen at large text"
+        )
     }
 
     /// Search amounts used to clip off the right edge at the largest
