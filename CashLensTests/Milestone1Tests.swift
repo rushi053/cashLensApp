@@ -3,51 +3,6 @@ import Foundation
 import Testing
 @testable import CashLens
 
-struct AmountExpressionTests {
-    @Test func addsWithPrecedence() {
-        #expect(AmountExpressionEvaluator.evaluate("120+45", fractionDigits: 2, decimalSeparator: ".") == 165)
-        #expect(AmountExpressionEvaluator.evaluate("2+3×4", fractionDigits: 2, decimalSeparator: ".") == 14)
-        #expect(AmountExpressionEvaluator.evaluate("10−2×3", fractionDigits: 2, decimalSeparator: ".") == 4)
-        #expect(AmountExpressionEvaluator.evaluate("8÷2+1", fractionDigits: 2, decimalSeparator: ".") == 5)
-    }
-
-    @Test func rejectsIncompleteAndNonPositive() {
-        #expect(AmountExpressionEvaluator.evaluate("120+", fractionDigits: 2, decimalSeparator: ".") == nil)
-        #expect(AmountExpressionEvaluator.evaluate("10÷0", fractionDigits: 2, decimalSeparator: ".") == nil)
-        #expect(AmountExpressionEvaluator.evaluate("5−5", fractionDigits: 2, decimalSeparator: ".") == nil)
-        #expect(AmountExpressionEvaluator.evaluate("3−8", fractionDigits: 2, decimalSeparator: ".") == nil)
-    }
-
-    @Test func acceptsCommaDecimalAndRounds() {
-        #expect(AmountExpressionEvaluator.evaluate("1,5+1,5", fractionDigits: 2, decimalSeparator: ",") == 3)
-        #expect(AmountExpressionEvaluator.evaluate("10÷3", fractionDigits: 2, decimalSeparator: ".") == 3.33)
-        #expect(AmountExpressionEvaluator.evaluate("10÷3", fractionDigits: 0, decimalSeparator: ".") == 3)
-    }
-
-    @Test func padWriteBackDoesNotBecomeTheNextNumber() {
-        var session = AmountKeypadSession()
-        session.beginFreshOperand(currentPad: "120")
-        #expect(session.padValue(forIncoming: "120") == nil)
-        #expect(session.padValue(forIncoming: "") == "")
-        #expect(session.padValue(forIncoming: "45") == "45")
-        #expect(AmountKeypadSession.expression("120+", replacingTrailingOperandWith: "45") == "120+45")
-    }
-
-    @Test func padKeepsARepeatedSingleDigitAfterAnOperator() {
-        var session = AmountKeypadSession()
-        session.beginFreshOperand(currentPad: "1")
-        #expect(session.padValue(forIncoming: "") == "")
-        #expect(session.padValue(forIncoming: "1") == "1")
-        #expect(AmountKeypadSession.expression("1+", replacingTrailingOperandWith: "1") == "1+1")
-    }
-
-    @Test func padDropsTheOldNumberWhenTheNextDigitIsTypedOntoIt() {
-        var session = AmountKeypadSession()
-        session.beginFreshOperand(currentPad: "120")
-        #expect(session.padValue(forIncoming: "1204") == "4")
-    }
-}
-
 struct RefundLinkingTests {
     private func expense(_ title: String, _ amount: Double, refund: Bool = false, link: UUID? = nil, day: Int = 1) -> Expense {
         Expense(

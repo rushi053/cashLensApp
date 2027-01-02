@@ -506,68 +506,6 @@ final class CashLensUITests: XCTestCase {
         }
     }
 
-    /// The calculator row evaluates 120+45 and saves 165. The amount
-    /// field must stay on the decimal pad while the operators are used.
-    @MainActor
-    func testCalculatorSavesTheEvaluatedAmount() throws {
-        let app = XCUIApplication()
-        app.launchArguments += [
-            "-hasCompletedOnboarding", "YES",
-            "-hasLaunchedBefore", "YES",
-            "-hasShownCurrencyPicker", "YES",
-            "-hasAutoShownPaywall", "YES"
-        ]
-        app.launch()
-
-        let add = app.buttons["Add expense"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 12), "Add expense button missing")
-        add.tap()
-        XCTAssertTrue(app.staticTexts["Add New"].firstMatch.waitForExistence(timeout: 6), "Add Expense sheet did not appear")
-
-        clearRestoredDraft(app)
-        let amountField = app.textFields.firstMatch
-        XCTAssertTrue(amountField.waitForExistence(timeout: 5), "Amount field missing")
-        amountField.tap()
-        typeAmountDigits("120", in: app)
-        XCTAssertTrue(app.staticTexts["120"].firstMatch.waitForExistence(timeout: 3), "Amount did not show 120")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Decimal pad did not appear")
-        XCTAssertFalse(app.keys["q"].exists, "Amount field switched to the full keyboard")
-
-        let addOperator = app.buttons["Add"].firstMatch
-        XCTAssertTrue(addOperator.waitForExistence(timeout: 3), "Add operator missing")
-        XCTAssertTrue(app.windows.firstMatch.frame.intersects(addOperator.frame), "Add operator was off screen")
-        // The floating iPad pad can sit above the operator row and make
-        // the button report as not hittable. A coordinate tap still lands
-        // on the key, including the dismiss touch the pad would swallow.
-        addOperator.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        // A tap that only dismisses the floating pad does not reach the
-        // operator. Tap again once the pad is gone.
-        if !app.staticTexts["120+"].firstMatch.waitForExistence(timeout: 2) {
-            addOperator.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
-        XCTAssertTrue(app.staticTexts["120+"].firstMatch.waitForExistence(timeout: 3), "Plus was not added to the amount")
-        amountField.tap()
-        typeAmountDigits("45", in: app)
-        XCTAssertTrue(app.staticTexts["Running result $165.00"].firstMatch.waitForExistence(timeout: 4),
-                      "Running result did not appear")
-        XCTAssertFalse(app.keys["q"].exists, "Using an operator switched the amount field to the full keyboard")
-
-        let titleField = app.textFields["What was it for?"].firstMatch
-        XCTAssertTrue(titleField.waitForExistence(timeout: 4), "Title field missing")
-        titleField.tap()
-        titleField.typeText("Calculator lunch")
-
-        let save = app.buttons["Add Expense"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 4), "Save button missing")
-        save.tap()
-        let saved = app.staticTexts["Calculator lunch"].firstMatch
-        if !saved.waitForExistence(timeout: 3) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(saved.waitForExistence(timeout: 6), "Saved expense did not appear")
-        XCTAssertTrue(app.staticTexts["$165.00"].firstMatch.waitForExistence(timeout: 4), "Saved amount was not 165")
-    }
-
     /// A leftover draft from an earlier sheet must not change the amount
     /// or title the next test types.
     @MainActor
@@ -575,59 +513,17 @@ final class CashLensUITests: XCTestCase {
         if app.buttons["Refund mode on. Tap to mark as expense."].firstMatch.waitForExistence(timeout: 1) {
             app.buttons["Refund mode on. Tap to mark as expense."].firstMatch.tap()
         }
-        let backspace = app.buttons["Backspace"].firstMatch
-        // The hidden pad field holds only the current number, so an
-        // expression such as "120+" can look empty there. Backspace
-        // on an empty amount leaves the hero at 0.
-        if backspace.waitForExistence(timeout: 2) {
-            for _ in 0..<20 {
-                backspace.tap()
-            }
+        let amountField = app.textFields.firstMatch
+        if amountField.waitForExistence(timeout: 2),
+           let value = amountField.value as? String,
+           !value.isEmpty {
+            amountField.tap()
+            amountField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count))
         }
         let titleField = app.textFields["What was it for?"].firstMatch
         if let title = titleField.value as? String, !title.isEmpty, title != "What was it for?" {
             titleField.tap()
             titleField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: title.count))
-        }
-    }
-
-    /// Taps a digit key whose frame is on screen. The first match can be
-    /// the off-screen docked keyboard on iPad.
-    @MainActor
-    private func tapOnScreenKey(_ label: String, in app: XCUIApplication) -> Bool {
-        let screen = app.windows.firstMatch.frame
-        for query in [app.keys.matching(identifier: label), app.buttons.matching(identifier: label), app.keys.matching(NSPredicate(format: "label == %@", label)), app.buttons.matching(NSPredicate(format: "label == %@", label))] {
-            let count = query.count
-            for index in 0..<count {
-                let element = query.element(boundBy: index)
-                guard element.exists else { continue }
-                let frame = element.frame
-                guard frame.width > 1, frame.height > 1, screen.intersects(frame) else { continue }
-                element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                return true
-            }
-        }
-        return false
-    }
-
-    /// Types digits on the number pad when those keys are on screen.
-    /// Falls back to the amount field when the pad is not exposed.
-    @MainActor
-    private func typeAmountDigits(_ digits: String, in app: XCUIApplication) {
-        for character in digits {
-            let label = String(character)
-            // iPad keeps an off-screen docked keyboard in the hierarchy
-            // while the decimal pad floats. Tap the on-screen key.
-            if tapOnScreenKey(label, in: app) {
-                continue
-            }
-            // Give the floating pad a moment to come back before falling
-            // back to typing into the amount field.
-            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-            if tapOnScreenKey(label, in: app) {
-                continue
-            }
-            app.textFields.firstMatch.typeText(label)
         }
     }
 

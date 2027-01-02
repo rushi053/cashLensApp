@@ -62,7 +62,6 @@ struct AboutView: View {
                             // the version `whatsNewTitle` reads from the bundle.
                             featureRow(icon: "arrow.uturn.backward.circle.fill", text: "A refund can be linked to the purchase it belongs to. The purchase shows what came back and the amount left.")
                             featureRow(icon: "arrow.clockwise.circle.fill", text: "Bills and subscriptions can repeat every few days, weeks, months, or years.")
-                            featureRow(icon: "plus.forwardslash.minus", text: "Add and Edit Expense have a calculator row. The amount stays on the number pad.")
                             featureRow(icon: "shippingbox.fill", text: "A 2.4 backup with a custom repeat restores on 2.3 as the closest regular schedule. The bill is kept.")
                         }
 
