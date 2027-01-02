@@ -123,8 +123,9 @@ class ProManager: ObservableObject {
     private func recomputeIsPro() {
         #if DEBUG
         // UI tests only. `-CLForcePro YES` is compiled out of Release builds.
-        if UserDefaults.standard.bool(forKey: "CLForcePro") {
-            if !isPro { isPro = true }
+        if UserDefaults.standard.object(forKey: "CLForcePro") != nil {
+            let forced = UserDefaults.standard.bool(forKey: "CLForcePro")
+            if isPro != forced { isPro = forced }
             return
         }
         #endif

@@ -885,6 +885,111 @@ final class CashLensUITests: XCTestCase {
     }
 
     @MainActor
+    func testFreeUserSeesTripsLockAndCanStillSplit() throws {
+        let app = launchForTripAccess(forcePro: false, seedTrip: false)
+        openSplits(app)
+        let trips = app.buttons["Trips"].firstMatch
+        XCTAssertTrue(trips.waitForExistence(timeout: 6), "Trips section missing for a free user")
+        trips.tap()
+        let locked = app.staticTexts["Trips are part of Pro."].firstMatch
+        XCTAssertTrue(locked.waitForExistence(timeout: 6), "Locked trips line missing")
+        locked.tap()
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 8), "Soft paywall did not open from the trips lock")
+        close.tap()
+        XCTAssertTrue(app.buttons["People"].firstMatch.waitForExistence(timeout: 4), "Closing the paywall blocked Splits")
+        app.buttons["People"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Splits"].firstMatch.waitForExistence(timeout: 4), "People splits disappeared")
+    }
+
+    @MainActor
+    func testProUserCanOpenNewTrip() throws {
+        let app = launchForTripAccess(forcePro: true, seedTrip: false)
+        openSplits(app)
+        app.buttons["Trips"].firstMatch.tap()
+        XCTAssertFalse(app.staticTexts["Trips are part of Pro."].waitForExistence(timeout: 2), "Pro user saw the trips lock")
+        let create = app.buttons["New trip"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 6), "New trip missing for Pro")
+        create.tap()
+        XCTAssertTrue(app.staticTexts["New trip"].waitForExistence(timeout: 6), "Trip editor did not open for Pro")
+    }
+
+    @MainActor
+    func testLapsedUserCanViewShareAndSettleAnExistingTrip() throws {
+        let app = launchForTripAccess(forcePro: false, seedTrip: true)
+        openSplits(app)
+        app.buttons["Trips"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Trips are part of Pro."].waitForExistence(timeout: 6), "Lapsed user lost the Pro line")
+        let trip = app.staticTexts["Goa weekend"].firstMatch
+        XCTAssertTrue(trip.waitForExistence(timeout: 6), "Existing trip was hidden after Pro lapsed")
+        trip.tap()
+        XCTAssertTrue(app.buttons["Share summary"].waitForExistence(timeout: 6), "Share missing on a lapsed trip")
+        XCTAssertTrue(app.buttons["Record payment"].waitForExistence(timeout: 6), "Settlement missing on a lapsed trip")
+        app.buttons["Record payment"].tap()
+        XCTAssertTrue(app.staticTexts["Record payment"].waitForExistence(timeout: 6) || app.buttons["Save"].waitForExistence(timeout: 2), "Settlement sheet did not open")
+    }
+
+    private func launchForTripAccess(forcePro: Bool, seedTrip: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES"
+        ]
+        app.launchArguments += ["-CLForcePro", forcePro ? "YES" : "NO"]
+        if seedTrip {
+            let backup = FileManager.default.temporaryDirectory.appendingPathComponent("cashlens-lapsed-trip.cashlens.json")
+            let json = """
+            {
+              "schema": { "version": "2.1", "minimumReaderVersion": "2.0", "exportedAt": "2027-01-02T08:00:00Z", "appVersion": "2.4 (12)", "device": "iPhone" },
+              "data": {
+                "expenses": [
+                  { "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "title": "Dinner at Social", "amount": 2400, "currency": "INR", "date": "2027-01-02T18:00:00Z", "category": "Food", "isFromSubscription": false, "isRefund": false, "splitMode": "equal", "splitYourShareMinor": 80000, "splitGroupID": "44444444-4444-4444-4444-444444444444" }
+                ],
+                "subscriptions": [],
+                "customCategories": [],
+                "budgets": [],
+                "deletedDefaultCategories": [],
+                "people": [
+                  { "id": "11111111-1111-1111-1111-111111111111", "name": "Priya", "colorIndex": 0, "createdAt": "2027-01-02T08:00:00Z", "isArchived": false },
+                  { "id": "22222222-2222-2222-2222-222222222222", "name": "Arjun", "colorIndex": 1, "createdAt": "2027-01-02T08:00:00Z", "isArchived": false }
+                ],
+                "splitShares": [
+                  { "id": "cccccccc-cccc-cccc-cccc-cccccccccccc", "expenseID": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "amountMinor": 80000, "sortIndex": 0 },
+                  { "id": "dddddddd-dddd-dddd-dddd-dddddddddddd", "expenseID": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "personID": "11111111-1111-1111-1111-111111111111", "amountMinor": 80000, "sortIndex": 1 },
+                  { "id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", "expenseID": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "personID": "22222222-2222-2222-2222-222222222222", "amountMinor": 80000, "sortIndex": 2 }
+                ],
+                "splitGroups": [
+                  { "id": "44444444-4444-4444-4444-444444444444", "name": "Goa weekend", "emoji": "🏖️", "memberIDs": ["11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"], "isArchived": false, "simplifyDebts": true, "createdAt": "2027-01-02T08:00:00Z" }
+                ]
+              },
+              "preferences": { "selectedCurrency": "INR" }
+            }
+            """
+            try? json.write(to: backup, atomically: true, encoding: .utf8)
+            app.launchArguments += ["-CLSeedBackupFile", backup.path]
+        }
+        app.launch()
+        return app
+    }
+
+    private func openSplits(_ app: XCUIApplication) {
+        let you = app.tabBars.buttons["You"].exists ? app.tabBars.buttons["You"] : app.buttons["You"].firstMatch
+        XCTAssertTrue(you.waitForExistence(timeout: 12), "You tab missing")
+        you.tap()
+        let splits = app.staticTexts["Splits"].firstMatch
+        var scrolls = 0
+        while !splits.isHittable && scrolls < 6 {
+            app.swipeUp()
+            scrolls += 1
+        }
+        XCTAssertTrue(splits.waitForExistence(timeout: 6), "Splits row missing")
+        splits.tap()
+        XCTAssertTrue(app.staticTexts["Splits"].firstMatch.waitForExistence(timeout: 6), "Splits home missing")
+    }
+
+    @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {
             // This measures how long it takes to launch your application.

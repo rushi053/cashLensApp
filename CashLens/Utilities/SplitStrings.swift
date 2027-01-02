@@ -390,12 +390,12 @@ enum SplitStrings {
     }
 }
 
-/// Trip access. Basic splitting stays free either way.
+/// Trip access. Basic splitting stays free.
 /// Creating a trip, and adding an expense to a trip, follow `tripsUnlocked`.
 /// Existing trips are never deleted or hidden by this check.
 enum SplitAccess {
-    /// Default is free. Set to false only when trips move behind Pro.
-    static let tripsDefaultToFree = true
+    /// Trips are Pro. Basic splitting stays free.
+    static let tripsDefaultToFree = false
 
     static func tripsUnlocked(isPro: Bool) -> Bool {
         tripsDefaultToFree || isPro
