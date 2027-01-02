@@ -60,6 +60,7 @@ struct SplitSheetView: View {
             }
         }
         .background(Color.systemBackground)
+        .accessibilityAddTraits(.isModal)
         .presentationDragIndicator(.visible)
         .presentationDetents([.large])
         .sheet(isPresented: $showingAddPerson) {

@@ -593,6 +593,7 @@ struct SettleUpSheet: View {
                         .font(Theme.Typography.numeric)
                         .padding(Theme.Spacing.md)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Color.chipFill))
+                        .accessibilityLabel(SplitStrings.amount)
 
                     if overMinor > 0 {
                         Text(overNote)
@@ -619,11 +620,13 @@ struct SettleUpSheet: View {
                         .font(Theme.Typography.rowTitle)
                         .padding(Theme.Spacing.md)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Color.chipFill))
+                        .accessibilityLabel(SplitStrings.note)
                 }
                 .padding(Theme.Spacing.xxl)
             }
         }
         .background(Color.systemBackground)
+        .accessibilityAddTraits(.isModal)
         .presentationDragIndicator(.visible)
         .onAppear {
             theyPaidYou = balance >= 0
@@ -1101,11 +1104,13 @@ struct TripPaymentSheet: View {
                         .font(Theme.Typography.numeric)
                         .padding(Theme.Spacing.md)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Color.chipFill))
+                        .accessibilityLabel(SplitStrings.amount)
                 }
                 .padding(Theme.Spacing.xxl)
             }
         }
         .background(Color.systemBackground)
+        .accessibilityAddTraits(.isModal)
     }
 
     private func memberChips(selection: Binding<UUID?>) -> some View {

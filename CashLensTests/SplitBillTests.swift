@@ -585,4 +585,23 @@ struct SplitTripAccessTests {
         #expect(!picker.contains("emailAddresses"))
         #expect(!picker.contains("contact.identifier"))
     }
+
+    @Test func splitAndSettleSheetsStayOnScreenForVoiceOver() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let sheet = try String(contentsOf: root.appendingPathComponent("CashLens/Views/SplitSheetView.swift"), encoding: .utf8)
+        #expect(sheet.contains(".accessibilityAddTraits(.isModal)"))
+        let home = try String(contentsOf: root.appendingPathComponent("CashLens/Views/SplitsHomeView.swift"), encoding: .utf8)
+        let settleStart = try #require(home.range(of: "struct SettleUpSheet"))
+        let afterSettle = home[settleStart.upperBound...]
+        let settleEnd = afterSettle.range(of: "\nstruct ")?.lowerBound ?? home.endIndex
+        let settleBody = String(home[settleStart.lowerBound..<settleEnd])
+        #expect(settleBody.contains(".accessibilityAddTraits(.isModal)"))
+        #expect(settleBody.contains(".accessibilityLabel(SplitStrings.amount)"))
+        #expect(settleBody.contains(".accessibilityLabel(SplitStrings.note)"))
+        let avatar = try String(contentsOf: root.appendingPathComponent("CashLens/Views/ContactNamePicker.swift"), encoding: .utf8)
+        #expect(avatar.contains("accessibilityElementsHidden = true"))
+        #expect(avatar.contains("label.isAccessibilityElement = false"))
+    }
 }
