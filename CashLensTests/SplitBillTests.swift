@@ -355,7 +355,9 @@ struct SplitUPITests {
         #expect(SplitStrings.reminderTrip == "Hi {name}, here's where {trip} landed: your balance is {amount}. Easiest way to settle: {payments}. Thanks!")
         #expect(SplitStrings.duplicate("Priya") == "Priya is already in your list. Add another Priya?")
         #expect(SplitStrings.pillOnFriend(name: "Arjun", share: "₹300.00", owe: "₹200.00") == "Paid by Arjun · your share ₹300.00 · you owe ₹200.00")
-        #expect(SplitStrings.simplifyDebts == "Fewest payments")
+        #expect(SplitStrings.simplifyDebts == "Fewer payments")
+        #expect(SplitStrings.tripSimplifyNote == "Fewer payments. Nobody's balance changes.")
+        #expect(SplitStrings.noTripsBody == "Group a trip's expenses and see a short set of payments that settles everyone.")
         #expect(SplitStrings.remindFooter == "CashLens only prepares the text. You choose where it goes, and nothing is sent by the app.")
         #expect(SplitStrings.reminderMessage(name: "Priya", title: "Dinner", date: "2 Jan", amount: "₹800.00", balance: "₹1,400.00") == "Hi Priya, just a reminder: your share for Dinner on 2 Jan was ₹800.00, and it's ₹1,400.00 all together. Thanks!")
         #expect(SplitStrings.tripPays(from: "Neha", to: "You", amount: "₹1,950.00") == "Neha pays you ₹1,950.00")
@@ -366,7 +368,9 @@ struct SplitUPITests {
         #expect(catalog["remind.tripTemplate"] == SplitStrings.reminderTrip)
         #expect(catalog["split.duplicate"] == "{name} is already in your list. Add another {name}?")
         #expect(catalog["split.pill.on.friend"] == "Paid by {name} · your share {amount} · you owe {owed}")
-        #expect(catalog["trip.simplifyDebts"] == "Fewest payments")
+        #expect(catalog["trip.simplifyDebts"] == "Fewer payments")
+        #expect(catalog["trip.simplify.note"] == "Fewer payments. Nobody's balance changes.")
+        #expect(catalog["trip.empty.body"] == "Group a trip's expenses and see a short set of payments that settles everyone.")
         #expect(catalog["remind.footer"] == SplitStrings.remindFooter)
     }
 
@@ -551,9 +555,16 @@ struct SplitTripAccessTests {
         #expect(!pro.contains("clearSplitData"))
 
         let paywall = try String(contentsOf: root.appendingPathComponent("CashLens/Views/PaywallView.swift"), encoding: .utf8)
-        #expect(paywall.contains("Trips with fewest-payment settle-up"))
+        #expect(paywall.contains("Settle group trips in fewer payments"))
+        #expect(paywall.contains("Simplified settle-up for trips"))
+        #expect(paywall.contains("Add everyone's trip expenses, and CashLens works out a short set of payments that settles the whole group."))
+        #expect(paywall.contains("Scan a receipt and CashLens suggests the amount and merchant, all on-device"))
+        #expect(paywall.contains("Point your camera at a receipt and CashLens suggests the amount and merchant for you to check. Processed entirely on your device."))
+        #expect(paywall.contains("CSV import from Mint, YNAB and bank statements"))
+        #expect(paywall.contains("Import CSVs from Mint, YNAB and many bank statements. CashLens matches the columns for you."))
+        #expect(!paywall.contains("fewest"))
         let features = try String(contentsOf: root.appendingPathComponent("PRO_FEATURES.md"), encoding: .utf8)
         #expect(features.contains("Basic split bills: people, balances, settle up, and reminders"))
-        #expect(features.contains("**Pro:** Trips with fewest-payment settle-up"))
+        #expect(features.contains("**Pro:** Trips with simplified settle-up"))
     }
 }

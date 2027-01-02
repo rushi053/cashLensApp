@@ -43,7 +43,7 @@ All three are listed on the live App Store page alongside the three tips ($0.99 
 - Basic split bills: people, balances, settle up, and reminders
 - Existing trips stay viewable, exportable, and shareable if Pro lapses, and settlements can still be recorded
 
-**Pro:** Trips with fewest-payment settle-up
+**Pro:** Trips with simplified settle-up
 
 ---
 

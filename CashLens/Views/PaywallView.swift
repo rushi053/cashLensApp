@@ -101,11 +101,11 @@ struct PaywallView: View {
     private static let baseFeatures: [Feature] = [
         Feature(id: "budgets", icon: "chart.pie.fill", title: "Catch overspending early", subtitle: "Per-category budgets, weekly periods & alerts before you blow through them"),
         Feature(id: "insights", icon: "chart.line.uptrend.xyaxis", title: "Know if you're on track before you spend", subtitle: "30/60/90-day forecasts & year-over-year trends"),
-        Feature(id: "receipts", icon: "doc.text.viewfinder", title: "Log receipts without typing", subtitle: "Scan a receipt — amount & merchant fill themselves, all on-device"),
+        Feature(id: "receipts", icon: "doc.text.viewfinder", title: "Log receipts without typing", subtitle: "Scan a receipt and CashLens suggests the amount and merchant, all on-device"),
         Feature(id: "tags", icon: "tag.fill", title: "Find any expense in seconds", subtitle: "Tag trips, reimbursements & shared costs, then filter by tag"),
         Feature(id: "reports", icon: "doc.richtext.fill", title: "Share polished reports", subtitle: "Professional PDF spending reports in one tap"),
         Feature(id: "themes", icon: "paintpalette.fill", title: "Make it feel like yours", subtitle: "Custom accent themes & alternate app icons"),
-        Feature(id: "trips", icon: "suitcase.fill", title: "Trips with fewest-payment settle-up", subtitle: "")
+        Feature(id: "trips", icon: "suitcase.fill", title: "Settle group trips in fewer payments", subtitle: "Simplified settle-up for trips")
     ]
 
     /// Only surfaced when the user arrives from the import flow — it
@@ -113,7 +113,7 @@ struct PaywallView: View {
     private static let importFeature = Feature(
         id: "import", icon: "square.and.arrow.down.fill",
         title: "Bring your history with you",
-        subtitle: "Auto-mapped CSVs from Mint, YNAB & bank statements"
+        subtitle: "CSV import from Mint, YNAB and bank statements"
     )
 
     /// Feature rows shown in the list. When a context spotlight exists,
@@ -152,7 +152,7 @@ struct PaywallView: View {
             return Spotlight(
                 icon: "doc.text.viewfinder",
                 title: "Log receipts without typing",
-                message: "Point your camera at a receipt and the amount and merchant fill themselves in. Processed entirely on your device.",
+                message: "Point your camera at a receipt and CashLens suggests the amount and merchant for you to check. Processed entirely on your device.",
                 showsChart: false
             )
         case "tags":
@@ -172,8 +172,8 @@ struct PaywallView: View {
         case "trips":
             return Spotlight(
                 icon: "suitcase.fill",
-                title: "Trips with fewest-payment settle-up",
-                message: "Trips with fewest-payment settle-up",
+                title: "Settle group trips in fewer payments",
+                message: "Add everyone's trip expenses, and CashLens works out a short set of payments that settles the whole group.",
                 showsChart: false
             )
         case "insights":
@@ -194,7 +194,7 @@ struct PaywallView: View {
             return Spotlight(
                 icon: "square.and.arrow.down.fill",
                 title: "Bring your history with you",
-                message: "Import CSVs from Mint, YNAB and bank statements — columns map themselves automatically.",
+                message: "Import CSVs from Mint, YNAB and many bank statements. CashLens matches the columns for you.",
                 showsChart: false
             )
         default:
