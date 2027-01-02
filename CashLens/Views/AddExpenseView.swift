@@ -47,6 +47,12 @@ struct AddExpenseView: View {
     // State for form fields when adding new expense
     @State private var title: String
     @State private var amount: String
+    /// Digits currently edited by the decimal pad. Kept separate from
+    /// `amount` so the pad never sees an operator. On iPad, a decimal-pad
+    /// field whose text contains "+" switches to the full keyboard.
+    @State private var keypadAmount: String
+    @State private var syncingKeypad = false
+    @State private var keypadSession = AmountKeypadSession()
     @State private var date: Date
     @State private var selectedCategory: Expense.Category
     @State private var selectedCustomCategoryId: UUID?
@@ -213,6 +219,8 @@ struct AddExpenseView: View {
     /// delivers the dismiss touch to the keyboard window, so the form
     /// matches that point against this frame and focuses the title.
     @State private var titleFieldFrame: CGRect = .zero
+    @State private var calculatorRowFrame: CGRect = .zero
+    @State private var calculatorKeyFrames: [String: CGRect] = [:]
     
     // Animation states
     // PERF: Removed `animateCircle` / `showForm` / `animateButton` —
@@ -290,6 +298,7 @@ struct AddExpenseView: View {
         // Empty / default state — the draft (if any) populates in `.task`.
         _title = State(initialValue: "")
         _amount = State(initialValue: "")
+        _keypadAmount = State(initialValue: "")
         _date = State(initialValue: Date())
         _selectedCategory = State(initialValue: .food)
         _selectedCustomCategoryId = State(initialValue: nil)
@@ -347,7 +356,9 @@ struct AddExpenseView: View {
         // currency symbol twice (once as the leading badge, once
         // baked into the digit text). Reducing to "12.00" keeps the
         // input field plain and lets the hero own the formatting.
-        _amount = State(initialValue: Self.sanitizeIncomingAmount(amount))
+        let plainAmount = Self.sanitizeIncomingAmount(amount)
+        _amount = State(initialValue: plainAmount)
+        _keypadAmount = State(initialValue: plainAmount)
         _date = State(initialValue: date)
         _selectedCategory = State(initialValue: selectedCategory)
         _selectedCustomCategoryId = State(initialValue: selectedCustomCategoryId)
@@ -455,9 +466,12 @@ struct AddExpenseView: View {
             flushPendingSheetPublish()
         }
         .background {
-            WindowTapProbe { point in
-                // A floating-pad dismiss touch never reaches the title
-                // field. If that touch landed on the title, focus it.
+            WindowTapProbe { point, fromAppWindow in
+                // A floating-pad dismiss touch never reaches the app.
+                // If it landed on a calculator key, apply that key.
+                // If it landed on the title, focus the title.
+                if !fromAppWindow, applyCalculatorKey(at: point) { return }
+                if calculatorRowFrame.insetBy(dx: -4, dy: -4).contains(point) { return }
                 focusTitleIfTouchLandedThere(point)
             }
         }
@@ -857,13 +871,16 @@ struct AddExpenseView: View {
     private var heroAmountValueRow: some View {
         ZStack {
             // 0-opacity input field — drives the keyboard, invisible.
-            TextField("", text: $amount)
+            TextField("", text: $keypadAmount)
                 .focused($focusedField, equals: .amount)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
                 .opacity(0.001)
                 .frame(maxWidth: .infinity, minHeight: tightAccessibilitySheet ? 44 : (isShortSheet ? 48 : 80))
                 .allowsHitTesting(false)
+                .onChange(of: keypadAmount) { _, newValue in
+                    applyKeypadEdit(newValue)
+                }
 
             // Visible display — symbol + digit + ghost-symbol mirror.
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -931,9 +948,29 @@ struct AddExpenseView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(calculatorAccessibilityLabel(key))
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { frame in
+                    calculatorKeyFrames[key] = frame
+                }
             }
         }
         .padding(.horizontal, Theme.Spacing.md)
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            calculatorRowFrame = frame
+        }
+    }
+
+    /// Applies the calculator key under a keyboard-window tap.
+    /// Returns false when the point is outside the operator row.
+    private func applyCalculatorKey(at point: CGPoint) -> Bool {
+        for (key, frame) in calculatorKeyFrames where frame.insetBy(dx: -3, dy: -3).contains(point) {
+            applyCalculatorKey(key)
+            return true
+        }
+        return false
     }
 
     private func calculatorAccessibilityLabel(_ key: String) -> String {
@@ -943,7 +980,7 @@ struct AddExpenseView: View {
         case "×": return "Multiply"
         case "÷": return "Divide"
         case "=": return "Equals"
-        default: return "Delete"
+        default: return "Backspace"
         }
     }
 
@@ -952,19 +989,73 @@ struct AddExpenseView: View {
         switch key {
         case "⌫":
             if !amount.isEmpty { amount.removeLast() }
+            keypadSession.finishFreshOperand()
+            publishKeypad(AmountExpressionEvaluator.trailingOperand(of: amount))
         case "=":
             if let value = resolvedAmount() {
-                amount = formatTemplateAmountForInput(value)
+                setAmountExpression(formatTemplateAmountForInput(value))
             }
         default:
-            // Keep the decimal pad. Operators are appended in the app,
-            // and the amount field is refocused so iPad does not swap
-            // in the full keyboard.
+            // Operators stay in the visible expression. The decimal-pad
+            // field is cleared so iPad keeps the number pad.
             if amount.isEmpty { amount = "0" }
-            amount.append(key)
+            if let last = amount.last, Self.expressionOperators.contains(last) {
+                amount.removeLast()
+            }
+            amount.append(contentsOf: key)
+            keypadSession.beginFreshOperand(currentPad: keypadAmount)
+            publishKeypad("")
+            // iPad can restore the digits that were in the field before
+            // the operator. Clear them again if that write-back lands.
+            let stale = keypadSession.stalePadValue
+            DispatchQueue.main.async {
+                if self.keypadSession.awaitingFreshOperand,
+                   !stale.isEmpty,
+                   self.keypadAmount == stale {
+                    self.publishKeypad("")
+                }
+            }
         }
-        focusedField = .amount
+        // The dismiss touch can drop first responder even though the
+        // amount field is still the focused field. Ask for it again
+        // after that touch finishes so the decimal pad stays up.
         showingKeyboard = true
+        focusedField = .amount
+        DispatchQueue.main.async {
+            self.focusedField = nil
+            DispatchQueue.main.async {
+                self.focusedField = .amount
+                self.showingKeyboard = true
+            }
+        }
+    }
+
+    private static let expressionOperators = Set<Character>("+-−×÷*/")
+
+    private func publishKeypad(_ value: String) {
+        syncingKeypad = true
+        keypadAmount = value
+        syncingKeypad = false
+    }
+
+    private func setAmountExpression(_ value: String) {
+        amount = value
+        keypadSession.finishFreshOperand()
+        publishKeypad(AmountExpressionEvaluator.trailingOperand(of: value))
+    }
+
+    /// Decimal-pad keystrokes replace only the number after the last
+    /// operator. Operator characters never enter this field.
+    private func applyKeypadEdit(_ newValue: String) {
+        guard !syncingKeypad else { return }
+        guard let padValue = keypadSession.padValue(forIncoming: newValue) else {
+            publishKeypad("")
+            return
+        }
+        if padValue != newValue {
+            publishKeypad(padValue)
+        }
+        amount = AmountKeypadSession.expression(amount, replacingTrailingOperandWith: padValue)
     }
 
     private var refundForRow: some View {
@@ -2858,7 +2949,7 @@ struct AddExpenseView: View {
                 title = template.title
             }
             if amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                amount = formatTemplateAmountForInput(template.amount)
+                setAmountExpression(formatTemplateAmountForInput(template.amount))
             }
             selectedCategory = template.category
             selectedCustomCategoryId = template.category == .custom ? template.customCategoryId : nil
@@ -2907,7 +2998,7 @@ struct AddExpenseView: View {
 
     private func restore(from snapshot: TemplateApplySnapshot) {
         title = snapshot.title
-        amount = snapshot.amount
+        setAmountExpression(snapshot.amount)
         selectedCategory = snapshot.category
         selectedCustomCategoryId = snapshot.customCategoryId
         notes = snapshot.notes
@@ -3530,7 +3621,7 @@ struct AddExpenseView: View {
             let amountIsEmpty = amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if amountIsEmpty || currentValue == 0 {
                 let filled = formatOCRAmount(total)
-                amount = filled
+                setAmountExpression(filled)
                 ocrFilledAmountString = filled
                 amountFilledFromReceipt = true
                 appliedSomething = true
@@ -3568,7 +3659,7 @@ struct AddExpenseView: View {
     private func undoReceiptAmountFill() {
         HapticManager.shared.lightTap()
         withAnimation(Theme.Motion.snappy) {
-            amount = ""
+            setAmountExpression("")
             amountFilledFromReceipt = false
             ocrFilledAmountString = ""
         }
@@ -4034,7 +4125,7 @@ struct AddExpenseView: View {
                 // round-trip.
                 guard self.title.isEmpty, self.amount.isEmpty, self.notes.isEmpty else { return }
                 self.title = draft.title
-                self.amount = draft.amount
+                self.setAmountExpression(draft.amount)
                 self.date = draft.date
                 self.selectedCategory = draft.selectedCategory
                 self.selectedCustomCategoryId = draft.selectedCustomCategoryId

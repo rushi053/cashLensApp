@@ -26,6 +26,74 @@ enum AmountExpressionEvaluator {
         !expression.contains(where: { "+-−×÷*/".contains($0) })
     }
 
+    /// The number the decimal pad is editing: the digits after the last
+    /// operator, or the whole string when there is no operator.
+    static func trailingOperand(of expression: String) -> String {
+        let operators = Set<Character>("+-−×÷*/")
+        var index = expression.endIndex
+        while index > expression.startIndex {
+            let previous = expression.index(before: index)
+            if operators.contains(expression[previous]) { break }
+            index = previous
+        }
+        return String(expression[index...])
+    }
+}
+
+/// Keeps the decimal-pad field on the number after the last operator.
+///
+/// After an operator, iPad can write the previous digits back into the
+/// field. That write-back must not become the next number. Once the
+/// field has been seen empty, the next digits are a new number, even
+/// when they match the number before the operator (`1+1`).
+struct AmountKeypadSession: Equatable {
+    var awaitingFreshOperand = false
+    var stalePadValue = ""
+    var sawEmptyPad = false
+
+    mutating func beginFreshOperand(currentPad: String) {
+        stalePadValue = currentPad
+        awaitingFreshOperand = true
+        sawEmptyPad = currentPad.isEmpty
+    }
+
+    mutating func finishFreshOperand() {
+        awaitingFreshOperand = false
+        stalePadValue = ""
+        sawEmptyPad = false
+    }
+
+    /// Returns the pad text to apply, or nil when the edit is the old
+    /// number coming back and the field should be cleared again.
+    mutating func padValue(forIncoming raw: String) -> String? {
+        let cleaned = String(raw.filter { $0.isNumber || $0 == "." || $0 == "," })
+        guard awaitingFreshOperand else { return cleaned }
+        if cleaned.isEmpty {
+            sawEmptyPad = true
+            return ""
+        }
+        if !sawEmptyPad, !stalePadValue.isEmpty, cleaned == stalePadValue {
+            return nil
+        }
+        if !sawEmptyPad, !stalePadValue.isEmpty, cleaned.hasPrefix(stalePadValue) {
+            let fresh = String(cleaned.dropFirst(stalePadValue.count))
+            awaitingFreshOperand = false
+            sawEmptyPad = true
+            return fresh
+        }
+        awaitingFreshOperand = false
+        sawEmptyPad = true
+        return cleaned
+    }
+
+    /// Replaces the trailing operand of `expression` with `padValue`.
+    static func expression(_ expression: String, replacingTrailingOperandWith padValue: String) -> String {
+        let operand = AmountExpressionEvaluator.trailingOperand(of: expression)
+        return String(expression.dropLast(operand.count)) + padValue
+    }
+}
+
+extension AmountExpressionEvaluator {
     private enum Token {
         case number(Double)
         case op(Character)

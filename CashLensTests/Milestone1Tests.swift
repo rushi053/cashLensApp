@@ -23,6 +23,29 @@ struct AmountExpressionTests {
         #expect(AmountExpressionEvaluator.evaluate("10÷3", fractionDigits: 2, decimalSeparator: ".") == 3.33)
         #expect(AmountExpressionEvaluator.evaluate("10÷3", fractionDigits: 0, decimalSeparator: ".") == 3)
     }
+
+    @Test func padWriteBackDoesNotBecomeTheNextNumber() {
+        var session = AmountKeypadSession()
+        session.beginFreshOperand(currentPad: "120")
+        #expect(session.padValue(forIncoming: "120") == nil)
+        #expect(session.padValue(forIncoming: "") == "")
+        #expect(session.padValue(forIncoming: "45") == "45")
+        #expect(AmountKeypadSession.expression("120+", replacingTrailingOperandWith: "45") == "120+45")
+    }
+
+    @Test func padKeepsARepeatedSingleDigitAfterAnOperator() {
+        var session = AmountKeypadSession()
+        session.beginFreshOperand(currentPad: "1")
+        #expect(session.padValue(forIncoming: "") == "")
+        #expect(session.padValue(forIncoming: "1") == "1")
+        #expect(AmountKeypadSession.expression("1+", replacingTrailingOperandWith: "1") == "1+1")
+    }
+
+    @Test func padDropsTheOldNumberWhenTheNextDigitIsTypedOntoIt() {
+        var session = AmountKeypadSession()
+        session.beginFreshOperand(currentPad: "120")
+        #expect(session.padValue(forIncoming: "1204") == "4")
+    }
 }
 
 struct RefundLinkingTests {
@@ -73,6 +96,33 @@ struct RefundLinkingTests {
         let cleaned = RefundLinking.sanitized([refund])
         #expect(cleaned[0].refundOfExpenseID == nil)
         #expect(cleaned[0].isRefund)
+    }
+
+    @Test func cashLensCSVKeepsTheRefundFlagAndTheLink() {
+        let csv = """
+        Date,Title,Amount,Currency,Category,Custom Category,Notes,Tags,ID,Subscription ID,From Subscription,Is Refund,Payment Method,Refund Of
+        2027-01-01T18:00:00Z,Backup shoes,40.00,USD,Shopping,,,,11111111-1111-1111-1111-111111111111,,false,false,,
+        2027-01-01T19:00:00Z,Backup return,10.00,USD,Shopping,,,,22222222-2222-2222-2222-222222222222,,false,true,,11111111-1111-1111-1111-111111111111
+        """
+        let parsed = GenericCSVAdapter.parse(csv, fallbackCurrency: .usd)
+        #expect(parsed.errors.isEmpty)
+        #expect(parsed.expenses.count == 2)
+        let shoes = parsed.expenses.first { $0.title == "Backup shoes" }
+        let refund = parsed.expenses.first { $0.title == "Backup return" }
+        #expect(shoes?.isRefund == false)
+        #expect(refund?.isRefund == true)
+        #expect(refund?.refundOfExpenseID == UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
+    }
+
+    @Test func olderCashLensCSVWithoutALinkStillRestoresTheRefund() {
+        let csv = """
+        Date,Title,Amount,Currency,Category,Custom Category,Notes,Tags,ID,Subscription ID,From Subscription,Is Refund,Payment Method
+        2027-01-01T19:00:00Z,Backup return,10.00,USD,Shopping,,,,22222222-2222-2222-2222-222222222222,,false,true,
+        """
+        let parsed = GenericCSVAdapter.parse(csv, fallbackCurrency: .usd)
+        #expect(parsed.expenses.count == 1)
+        #expect(parsed.expenses[0].isRefund)
+        #expect(parsed.expenses[0].refundOfExpenseID == nil)
     }
 
     @Test func oldJSONDecodesWithoutALink() throws {
@@ -195,6 +245,47 @@ struct CustomIntervalTests {
         let legacy = try decoder.decode(Subscription.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(legacy.frequency == .yearly)
         #expect(legacy.intervalCount == nil)
+    }
+
+    @Test func jsonBackupPreviewKeepsTheLinkAndTheCustomBill() throws {
+        let json = """
+        {
+          "schema": { "version": "2.0", "minimumReaderVersion": "2.0", "exportedAt": "2027-01-02T08:00:00Z", "appVersion": "2.4 (12)", "device": "iPhone" },
+          "data": {
+            "expenses": [
+              { "id": "11111111-1111-1111-1111-111111111111", "title": "Backup shoes", "amount": 40, "currency": "USD", "date": "2027-01-01T18:00:00Z", "category": "Shopping", "isFromSubscription": false, "isRefund": false },
+              { "id": "22222222-2222-2222-2222-222222222222", "title": "Backup return", "amount": 10, "currency": "USD", "date": "2027-01-01T19:00:00Z", "category": "Shopping", "isFromSubscription": false, "isRefund": true, "refundOfExpenseID": "11111111-1111-1111-1111-111111111111" }
+            ],
+            "subscriptions": [
+              { "id": "55555555-5555-5555-5555-555555555555", "name": "Backup filter", "amount": 30, "currency": "USD", "startDate": "2027-01-01T09:00:00Z", "frequency": "Monthly", "nextDueDate": "2027-04-01T09:00:00Z", "category": "Utilities", "isActive": true, "reminderEnabled": true, "reminderDaysBefore": 1, "intervalCount": 3, "intervalUnit": "month" }
+            ],
+            "customCategories": [],
+            "budgets": [],
+            "deletedDefaultCategories": []
+          },
+          "preferences": {}
+        }
+        """.data(using: .utf8)!
+        let preview = try BackupImporter.preview(data: json, fileName: "from-24.cashlens.json", fallbackCurrency: .usd)
+        let refund = preview.bundle.data.expenses.first { $0.isRefund }
+        #expect(refund?.refundOfExpenseID == UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
+        let bill = try #require(preview.bundle.data.subscriptions.first)
+        #expect(bill.frequency == .monthly)
+        #expect(bill.intervalCount == 3)
+        #expect(bill.intervalUnit == "month")
+        #expect(bill.scheduleLabel == "Every 3 months")
+    }
+
+    @Test func legacySubscriptionCSVStillLoadsAndCustomColumnsRoundTrip() throws {
+        let base = "55555555-5555-5555-5555-555555555555,Backup filter,30,USD,2027-01-01T09:00:00Z,Monthly,2027-04-01T09:00:00Z,Utilities,,,true,true,1"
+        let plain = try Subscription(fromCSV: base)
+        #expect(plain.frequency == .monthly)
+        #expect(plain.intervalCount == nil)
+
+        let custom = try Subscription(fromCSV: base + ",3,month")
+        #expect(custom.frequency == .monthly)
+        #expect(custom.intervalCount == 3)
+        #expect(custom.scheduleLabel == "Every 3 months")
     }
 }
 

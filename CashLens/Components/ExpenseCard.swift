@@ -40,6 +40,8 @@ struct ExpenseCard: View, Equatable {
     let style: Style
     /// Sum of refunds linked to this purchase. Zero hides the indicator.
     var linkedRefundTotal: Double = 0
+    /// Currency text for the refund total, used by VoiceOver.
+    var formattedLinkedRefund: String = ""
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     enum Style: Equatable {
@@ -79,7 +81,8 @@ struct ExpenseCard: View, Equatable {
         // the diff so attaching/detaching a receipt re-renders the row
         // without waiting for a navigation refresh.
         lhs.expense.receiptImagePath == rhs.expense.receiptImagePath &&
-        lhs.linkedRefundTotal == rhs.linkedRefundTotal
+        lhs.linkedRefundTotal == rhs.linkedRefundTotal &&
+        lhs.formattedLinkedRefund == rhs.formattedLinkedRefund
     }
 
     var body: some View {
@@ -173,7 +176,7 @@ struct ExpenseCard: View, Equatable {
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color.green.opacity(0.14)))
-                    .accessibilityLabel("Refunded \(currencySymbol)\(linkedRefundTotal)")
+                    .accessibilityLabel(formattedLinkedRefund.isEmpty ? "Refunded" : "Refunded \(formattedLinkedRefund)")
             }
 
             if expense.receiptImagePath != nil {
@@ -341,6 +344,7 @@ extension ExpenseCard {
         self.formattedAmount = viewModel.formattedAmount(expense.amount)
         self.style = style
         self.linkedRefundTotal = expense.isRefund ? 0 : RefundLinking.linkedRefundTotal(for: expense.id, in: viewModel.expenses)
+        self.formattedLinkedRefund = self.linkedRefundTotal > 0 ? viewModel.formattedAmount(self.linkedRefundTotal) : ""
 
         // Pre-compute category info to avoid lookups during render
         if expense.category == .custom, let customId = expense.customCategoryId,

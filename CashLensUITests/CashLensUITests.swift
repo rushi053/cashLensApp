@@ -528,12 +528,26 @@ final class CashLensUITests: XCTestCase {
         let amountField = app.textFields.firstMatch
         XCTAssertTrue(amountField.waitForExistence(timeout: 5), "Amount field missing")
         amountField.tap()
-        amountField.typeText("120")
+        typeAmountDigits("120", in: app)
+        XCTAssertTrue(app.staticTexts["120"].firstMatch.waitForExistence(timeout: 3), "Amount did not show 120")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Decimal pad did not appear")
         XCTAssertFalse(app.keys["q"].exists, "Amount field switched to the full keyboard")
 
-        app.buttons["Add"].firstMatch.tap()
-        amountField.typeText("45")
+        let addOperator = app.buttons["Add"].firstMatch
+        XCTAssertTrue(addOperator.waitForExistence(timeout: 3), "Add operator missing")
+        XCTAssertTrue(app.windows.firstMatch.frame.intersects(addOperator.frame), "Add operator was off screen")
+        // The floating iPad pad can sit above the operator row and make
+        // the button report as not hittable. A coordinate tap still lands
+        // on the key, including the dismiss touch the pad would swallow.
+        addOperator.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        // A tap that only dismisses the floating pad does not reach the
+        // operator. Tap again once the pad is gone.
+        if !app.staticTexts["120+"].firstMatch.waitForExistence(timeout: 2) {
+            addOperator.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(app.staticTexts["120+"].firstMatch.waitForExistence(timeout: 3), "Plus was not added to the amount")
+        amountField.tap()
+        typeAmountDigits("45", in: app)
         XCTAssertTrue(app.staticTexts["Running result $165.00"].firstMatch.waitForExistence(timeout: 4),
                       "Running result did not appear")
         XCTAssertFalse(app.keys["q"].exists, "Using an operator switched the amount field to the full keyboard")
@@ -561,17 +575,59 @@ final class CashLensUITests: XCTestCase {
         if app.buttons["Refund mode on. Tap to mark as expense."].firstMatch.waitForExistence(timeout: 1) {
             app.buttons["Refund mode on. Tap to mark as expense."].firstMatch.tap()
         }
-        let delete = app.buttons["Delete"].firstMatch
-        let amountField = app.textFields.firstMatch
-        var steps = 0
-        while let value = amountField.value as? String, !value.isEmpty, steps < 24 {
-            delete.tap()
-            steps += 1
+        let backspace = app.buttons["Backspace"].firstMatch
+        // The hidden pad field holds only the current number, so an
+        // expression such as "120+" can look empty there. Backspace
+        // on an empty amount leaves the hero at 0.
+        if backspace.waitForExistence(timeout: 2) {
+            for _ in 0..<20 {
+                backspace.tap()
+            }
         }
         let titleField = app.textFields["What was it for?"].firstMatch
         if let title = titleField.value as? String, !title.isEmpty, title != "What was it for?" {
             titleField.tap()
             titleField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: title.count))
+        }
+    }
+
+    /// Taps a digit key whose frame is on screen. The first match can be
+    /// the off-screen docked keyboard on iPad.
+    @MainActor
+    private func tapOnScreenKey(_ label: String, in app: XCUIApplication) -> Bool {
+        let screen = app.windows.firstMatch.frame
+        for query in [app.keys.matching(identifier: label), app.buttons.matching(identifier: label), app.keys.matching(NSPredicate(format: "label == %@", label)), app.buttons.matching(NSPredicate(format: "label == %@", label))] {
+            let count = query.count
+            for index in 0..<count {
+                let element = query.element(boundBy: index)
+                guard element.exists else { continue }
+                let frame = element.frame
+                guard frame.width > 1, frame.height > 1, screen.intersects(frame) else { continue }
+                element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Types digits on the number pad when those keys are on screen.
+    /// Falls back to the amount field when the pad is not exposed.
+    @MainActor
+    private func typeAmountDigits(_ digits: String, in app: XCUIApplication) {
+        for character in digits {
+            let label = String(character)
+            // iPad keeps an off-screen docked keyboard in the hierarchy
+            // while the decimal pad floats. Tap the on-screen key.
+            if tapOnScreenKey(label, in: app) {
+                continue
+            }
+            // Give the floating pad a moment to come back before falling
+            // back to typing into the amount field.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+            if tapOnScreenKey(label, in: app) {
+                continue
+            }
+            app.textFields.firstMatch.typeText(label)
         }
     }
 
@@ -639,9 +695,17 @@ final class CashLensUITests: XCTestCase {
         ]
         app.launch()
 
-        let you = app.tabBars.buttons["You"]
-        XCTAssertTrue(you.waitForExistence(timeout: 12), "Tab shell did not appear")
-        you.tap()
+        // iPhone puts You in the tab bar. iPad puts the same tabs in
+        // the top bar, where they are not tab-bar buttons.
+        let you = app.tabBars.buttons["You"].exists
+            ? app.tabBars.buttons["You"]
+            : app.buttons["You"].firstMatch
+        if !you.waitForExistence(timeout: 12) {
+            XCTAssertTrue(app.radioButtons["You"].firstMatch.waitForExistence(timeout: 2), "Tab shell did not appear")
+            app.radioButtons["You"].firstMatch.tap()
+        } else {
+            you.tap()
+        }
         let subscriptions = app.staticTexts["Subscriptions"].firstMatch
         var attempts = 0
         while !subscriptions.isHittable && attempts < 8 {

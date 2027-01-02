@@ -704,7 +704,21 @@ struct QuickSearchView: View {
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                highlightedTitle(expense.title, query: query)
+                HStack(spacing: 6) {
+                    highlightedTitle(expense.title, query: query)
+                    if !expense.isRefund {
+                        let refunded = RefundLinking.linkedRefundTotal(for: expense.id, in: viewModel.expenses)
+                        if refunded > 0 {
+                            Text("Refunded")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.green)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.green.opacity(0.14)))
+                                .accessibilityLabel("Refunded \(viewModel.formattedAmount(refunded))")
+                        }
+                    }
+                }
 
                 // The date stays on one line. On a narrow phone a tag
                 // beside a long category name squeezed both into

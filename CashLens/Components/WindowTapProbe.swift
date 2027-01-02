@@ -8,7 +8,10 @@ import UIKit
 /// never sees it. Watching every window keeps that point so the form
 /// can move focus to the field the user actually touched.
 struct WindowTapProbe: UIViewRepresentable {
-    var onTap: (CGPoint) -> Void
+    /// `fromAppWindow` is false when the touch was delivered to the
+    /// keyboard window. On iPad that is the tap that dismisses the
+    /// floating decimal pad, and the control underneath never sees it.
+    var onTap: (_ point: CGPoint, _ fromAppWindow: Bool) -> Void
 
     func makeUIView(context: Context) -> ProbeView {
         let view = ProbeView()
@@ -27,7 +30,7 @@ struct WindowTapProbe: UIViewRepresentable {
     }
 
     final class ProbeView: UIView {
-        var onTap: ((CGPoint) -> Void)?
+        var onTap: ((CGPoint, Bool) -> Void)?
         private var recognizers: [TouchDownRecorder] = []
         private var watchedWindows: [UIWindow] = []
 
@@ -74,8 +77,9 @@ struct WindowTapProbe: UIViewRepresentable {
             recorder.cancelsTouchesInView = false
             recorder.delaysTouchesBegan = false
             recorder.delaysTouchesEnded = false
-            recorder.onPoint = { [weak self] point in
-                self?.onTap?(point)
+            recorder.onPoint = { [weak self] point, window in
+                guard let self else { return }
+                self.onTap?(point, window === self.window)
             }
             candidate.addGestureRecognizer(recorder)
             recognizers.append(recorder)
@@ -95,7 +99,7 @@ struct WindowTapProbe: UIViewRepresentable {
     /// Observes touch-down and then fails, so the touch still reaches
     /// the view that was tapped when the system does deliver it.
     final class TouchDownRecorder: UIGestureRecognizer, UIGestureRecognizerDelegate {
-        var onPoint: ((CGPoint) -> Void)?
+        var onPoint: ((CGPoint, UIWindow) -> Void)?
 
         override init(target: Any?, action: Selector?) {
             super.init(target: target, action: action)
@@ -108,7 +112,7 @@ struct WindowTapProbe: UIViewRepresentable {
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             if let touch = touches.first, let window = touch.window {
-                onPoint?(window.convert(touch.location(in: window), to: nil))
+                onPoint?(window.convert(touch.location(in: window), to: nil), window)
             }
             state = .failed
         }
