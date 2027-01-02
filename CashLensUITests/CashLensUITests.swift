@@ -823,11 +823,12 @@ final class CashLensUITests: XCTestCase {
         you.tap()
         let splits = app.staticTexts["Splits"].firstMatch
         var scrolls = 0
-        while !splits.isHittable && scrolls < 6 {
+        while !splits.isHittable && scrolls < 12 {
             app.swipeUp()
             scrolls += 1
         }
         XCTAssertTrue(splits.waitForExistence(timeout: 4), "Splits row missing at XXXL")
+        XCTAssertTrue(splits.isHittable, "Splits row was not hittable at XXXL")
         splits.tap()
 
         XCTAssertTrue(app.staticTexts["You're owed"].waitForExistence(timeout: 6), "Splits home missing at XXXL")
