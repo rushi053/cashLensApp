@@ -87,6 +87,10 @@ extension ExpenseViewModel {
                 entity.paymentMethod = expense.paymentMethod?.rawValue
                 entity.receiptImagePath = expense.receiptImagePath
                 entity.refundOfExpenseID = expense.isRefund ? expense.refundOfExpenseID : nil
+                entity.splitMode = expense.splitMode?.rawValue
+                entity.splitPayerPersonID = expense.splitPayerPersonID
+                entity.splitYourShareMinor = expense.splitYourShareMinor.map { NSNumber(value: $0) }
+                entity.splitGroupID = expense.splitGroupID
                 if let tagList = expense.tags, !tagList.isEmpty {
                     entity.tags = tagList as NSArray
                 } else {
@@ -200,6 +204,7 @@ extension ExpenseViewModel {
             // them up after the save commits.
             let receiptPaths = results.compactMap { $0.receiptImagePath }
             clearRefundLinks(pointingTo: [id])
+            deleteShares(for: [id])
             for entity in results {
                 viewContext.delete(entity)
             }
@@ -276,6 +281,7 @@ extension ExpenseViewModel {
             // can run after the save (and after the entities are gone).
             let receiptPaths = entities.compactMap { $0.receiptImagePath }
             clearRefundLinks(pointingTo: ids)
+            deleteShares(for: ids)
             for entity in entities {
                 viewContext.delete(entity)
             }

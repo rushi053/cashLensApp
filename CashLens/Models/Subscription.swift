@@ -20,6 +20,12 @@ struct Subscription: Identifiable, Codable, Equatable {
     var intervalCount: Int? = nil
     /// `day`, `week`, `month`, or `year`. Nil with `intervalCount`.
     var intervalUnit: String? = nil
+    /// Split template applied when this bill is logged. Nil means unsplit.
+    var splitMode: SplitMode? = nil
+    var splitTemplate: [SplitTemplateEntry]? = nil
+    var splitGroupID: UUID? = nil
+    /// Nil means you pay the bill.
+    var splitPayerPersonID: UUID? = nil
     
     enum Frequency: String, CaseIterable, Codable {
         case daily = "Daily"

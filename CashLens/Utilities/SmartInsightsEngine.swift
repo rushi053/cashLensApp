@@ -266,13 +266,13 @@ enum SmartInsightsEngine {
         for e in inWeek {
             let name = inputs.categoryDisplayName(e)
             let prior = weekByName[name]?.amount ?? 0
-            weekByName[name] = (prior + e.signedAmount, e)
+            weekByName[name] = (prior + e.personalSignedAmount, e)
         }
 
         var baselineByName: [String: Double] = [:]
         for e in inBaseline {
             let name = inputs.categoryDisplayName(e)
-            baselineByName[name, default: 0] += e.signedAmount
+            baselineByName[name, default: 0] += e.personalSignedAmount
         }
 
         // Convert baseline to weekly average over 4 weeks.
@@ -330,7 +330,7 @@ enum SmartInsightsEngine {
             ) ?? e.date
             let bucket = calendar.startOfDay(for: weekStartForExpense)
             let name = inputs.categoryDisplayName(e)
-            byWeek[bucket, default: [:]][name, default: 0] += e.signedAmount
+            byWeek[bucket, default: [:]][name, default: 0] += e.personalSignedAmount
         }
 
         let currentBucket = calendar.startOfDay(
@@ -404,7 +404,7 @@ enum SmartInsightsEngine {
                 from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: e.date)
             ) ?? e.date
             let bucket = calendar.startOfDay(for: weekStartForExpense)
-            byWeek[bucket, default: 0] += e.signedAmount
+            byWeek[bucket, default: 0] += e.personalSignedAmount
         }
 
         let currentBucket = calendar.startOfDay(

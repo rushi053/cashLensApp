@@ -12,7 +12,7 @@
 //    outputs are a value-type struct. This lets the coordinator hand
 //    inputs to a `Task.detached` and never block the main thread.
 //
-//  - **Refund-aware.** All money math goes through `Expense.signedAmount`
+//  - **Refund-aware.** All money math goes through `Expense.personalSignedAmount`
 //    and `Expense.netTotal()` so refunds correctly subtract from totals
 //    — the widget surface matches the in-app surface to the cent.
 //
@@ -134,7 +134,7 @@ enum WidgetSnapshotBuilder {
         for e in expenses where e.amount.isFinite && e.date >= windowStart {
             let day = calendar.startOfDay(for: e.date)
             guard day <= today else { continue }
-            byDay[day, default: 0] += e.signedAmount
+            byDay[day, default: 0] += e.personalSignedAmount
         }
         return (0..<7).compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: offset, to: windowStart) else { return nil }
@@ -219,7 +219,7 @@ enum WidgetSnapshotBuilder {
 
         for e in expenses {
             guard e.amount.isFinite else { continue }
-            let signed = e.signedAmount
+            let signed = e.personalSignedAmount
             if e.date >= currentRange.start && e.date < currentRange.end {
                 net += signed
                 count += 1
@@ -344,7 +344,7 @@ enum WidgetSnapshotBuilder {
                 }
             }
             let raw = matching.reduce(0.0) { partial, e in
-                partial + (e.amount.isFinite ? e.signedAmount : 0)
+                partial + (e.amount.isFinite ? e.personalSignedAmount : 0)
             }
             let spent = max(0, raw)
 

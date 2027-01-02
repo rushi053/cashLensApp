@@ -117,6 +117,17 @@ enum Theme {
         static let elevatedY: CGFloat = 4
     }
 
+    // MARK: - Split balances
+
+    /// Money owed to you and money you owe. These are the same semantic
+    /// green and orange the rest of the app already uses for refunds,
+    /// budget pace, and month-over-month change — not a new palette.
+    /// Direction is never colour alone: rows always say "owes you" or "you owe".
+    enum Colors {
+        static let owed: Color = .green
+        static let owe: Color = .orange
+    }
+
     // MARK: - Motion
 
     /// Standardized spring timings. Use one of these three everywhere.

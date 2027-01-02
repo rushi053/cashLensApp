@@ -847,7 +847,7 @@ struct StatisticsView: View {
                 // single-row "biggest expense" check still uses the raw
                 // amount because the user thinks of "biggest" as biggest
                 // movement, not biggest net.
-                let signed = e.signedAmount
+                let signed = e.personalSignedAmount
                 total += signed
                 if e.amount > maxExpense { maxExpense = e.amount }
                 
@@ -887,7 +887,7 @@ struct StatisticsView: View {
             var monthlyTotals: [Date: Double] = [:]
             for e in currentFiltered {
                 if let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: e.date)) {
-                    monthlyTotals[monthStart, default: 0] += e.signedAmount
+                    monthlyTotals[monthStart, default: 0] += e.personalSignedAmount
                 }
             }
             trendData = monthlyTotals.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 }

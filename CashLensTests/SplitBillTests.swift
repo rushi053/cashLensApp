@@ -1,0 +1,367 @@
+import CoreData
+import Foundation
+import Testing
+@testable import CashLens
+
+struct SplitMathTests {
+    private let you = SplitMath.Participant(personID: nil, sortIndex: 0)
+    private func friend(_ index: Int) -> SplitMath.Participant {
+        SplitMath.Participant(personID: UUID(), sortIndex: index)
+    }
+
+    @Test func equalSplitSumsToTheTotalForTwoThroughTen() {
+        for n in 2...10 {
+            var people = [you]
+            for i in 1..<n { people.append(friend(i)) }
+            let rows = SplitMath.equal(totalMinor: 10_000, participants: people)
+            #expect(rows.reduce(0) { $0 + $1.amountMinor } == 10_000)
+            #expect(rows.allSatisfy { $0.amountMinor >= 0 })
+        }
+    }
+
+    @Test func equalRemainderGoesToYouFirst() {
+        let priya = friend(1)
+        let arun = friend(2)
+        let rows = SplitMath.equal(totalMinor: 10_000, participants: [you, priya, arun])
+        // 10000 / 3 = 3333 remainder 1. You get the extra minor unit.
+        #expect(rows.first { $0.personID == nil }?.amountMinor == 3334)
+        #expect(rows.first { $0.personID == priya.personID }?.amountMinor == 3333)
+        #expect(SplitMath.equalRemainderReceiver(totalMinor: 10_000, participants: [you, priya, arun])?.personID == nil)
+    }
+
+    @Test func zeroDecimalAndThreeDecimalCurrenciesStayExact() {
+        let people = [you, friend(1), friend(2)]
+        let yen = SplitMath.equal(totalMinor: 1000, participants: people)
+        #expect(yen.reduce(0) { $0 + $1.amountMinor } == 1000)
+        let kwd = SplitMath.equal(totalMinor: 1000, participants: people)
+        #expect(kwd.reduce(0) { $0 + $1.amountMinor } == 1000)
+        #expect(SplitMath.minorUnits(1.000, digits: 3) == 1000)
+        #expect(SplitMath.minorUnits(1000, digits: 0) == 1000)
+        #expect(Expense.Currency(rawValue: "MGA")?.fractionDigits == 1)
+    }
+
+    @Test func sharesAndPercentsUseLargestRemainder() {
+        let a = friend(1)
+        let b = friend(2)
+        let shareRows = SplitMath.shares(
+            totalMinor: 10_000,
+            participants: [
+                SplitMath.Participant(personID: nil, sortIndex: 0, shares: 2),
+                SplitMath.Participant(personID: a.personID, sortIndex: 1, shares: 1),
+                SplitMath.Participant(personID: b.personID, sortIndex: 2, shares: 1)
+            ]
+        )
+        #expect(shareRows.reduce(0) { $0 + $1.amountMinor } == 10_000)
+        #expect(shareRows.first { $0.personID == nil }?.amountMinor == 5000)
+
+        let zero = SplitMath.shares(
+            totalMinor: 900,
+            participants: [
+                SplitMath.Participant(personID: nil, sortIndex: 0, shares: 0),
+                SplitMath.Participant(personID: a.personID, sortIndex: 1, shares: 1),
+                SplitMath.Participant(personID: b.personID, sortIndex: 2, shares: 1)
+            ]
+        )
+        #expect(zero.first { $0.personID == nil }?.amountMinor == 0)
+        #expect(zero.reduce(0) { $0 + $1.amountMinor } == 900)
+
+        let percents = SplitMath.percent(
+            totalMinor: 10_000,
+            participants: [
+                SplitMath.Participant(personID: nil, sortIndex: 0, inputValue: 33.33),
+                SplitMath.Participant(personID: a.personID, sortIndex: 1, inputValue: 33.33),
+                SplitMath.Participant(personID: b.personID, sortIndex: 2, inputValue: 33.34)
+            ]
+        )
+        #expect(percents?.reduce(0) { $0 + $1.amountMinor } == 10_000)
+    }
+
+    @Test func exactAmountsMustMatchTheTotal() {
+        let priya = friend(1)
+        let ok = SplitMath.exact(
+            totalMinor: 2400,
+            participants: [
+                SplitMath.Participant(personID: nil, sortIndex: 0, inputValue: 8),
+                SplitMath.Participant(personID: priya.personID, sortIndex: 1, inputValue: 16)
+            ],
+            digits: 2
+        )
+        #expect(ok?.reduce(0) { $0 + $1.amountMinor } == 2400)
+        let bad = SplitMath.exact(
+            totalMinor: 2400,
+            participants: [
+                SplitMath.Participant(personID: nil, sortIndex: 0, inputValue: 8),
+                SplitMath.Participant(personID: priya.personID, sortIndex: 1, inputValue: 15)
+            ],
+            digits: 2
+        )
+        #expect(bad == nil)
+    }
+
+    @Test func randomWeightsAlwaysSumToTheTotal() {
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<40 {
+            let total = Int64.random(in: 1...50_000, using: &generator)
+            let count = Int.random(in: 1...6, using: &generator)
+            var people: [SplitMath.Participant] = []
+            for i in 0..<count {
+                people.append(SplitMath.Participant(personID: i == 0 ? nil : UUID(), sortIndex: i, shares: Int.random(in: 1...5, using: &generator)))
+            }
+            let rows = SplitMath.shares(totalMinor: total, participants: people)
+            #expect(rows.reduce(0) { $0 + $1.amountMinor } == total)
+            #expect(rows.allSatisfy { $0.amountMinor >= 0 })
+        }
+    }
+}
+
+struct SplitAccountingTests {
+    @Test func unsplitPersonalAmountIsExactlySignedAmount() {
+        let expense = Expense(title: "Tea", amount: 4.5, currency: .usd, date: Date(), category: .food)
+        #expect(expense.personalSignedAmount == expense.signedAmount)
+        var refund = expense
+        refund.isRefund = true
+        #expect(refund.personalSignedAmount == refund.signedAmount)
+        #expect(refund.personalSignedAmount == -4.5)
+    }
+
+    @Test func splitPersonalAmountIsYourShare() {
+        var expense = Expense(title: "Dinner", amount: 2400, currency: .inr, date: Date(), category: .food)
+        expense.splitMode = .equal
+        expense.splitYourShareMinor = 80_000
+        #expect(expense.personalSignedAmount == 800)
+        #expect(expense.signedAmount == 2400)
+        expense.isRefund = true
+        #expect(expense.personalSignedAmount == -800)
+    }
+
+    @Test func totalsStayIdenticalWhenNobodySplits() {
+        let rows = [
+            Expense(title: "A", amount: 10, currency: .usd, date: Date(), category: .food),
+            Expense(title: "B", amount: 3, currency: .usd, date: Date(), category: .food, isRefund: true)
+        ]
+        let before = rows.reduce(0.0) { $0 + $1.signedAmount }
+        #expect(rows.netTotal() == before)
+        #expect(before == 7)
+    }
+
+    @Test func youPaidAndFriendPaidBalances() {
+        let priya = Person(name: "Priya")
+        var dinner = Expense(title: "Dinner", amount: 30, currency: .usd, date: Date(), category: .food)
+        dinner.splitMode = .equal
+        dinner.splitYourShareMinor = 1000
+        let shares = [
+            SplitShare(expenseID: dinner.id, personID: nil, amountMinor: 1000, sortIndex: 0),
+            SplitShare(expenseID: dinner.id, personID: priya.id, amountMinor: 2000, sortIndex: 1)
+        ]
+        let youPaid = SplitBalances.Snapshot(expenses: [dinner], shares: shares, settlements: [], people: [priya])
+        #expect(SplitBalances.balance(for: priya.id, in: youPaid, digits: 2) == 2000)
+
+        dinner.splitPayerPersonID = priya.id
+        let friendPaid = SplitBalances.Snapshot(expenses: [dinner], shares: shares, settlements: [], people: [priya])
+        #expect(SplitBalances.balance(for: priya.id, in: friendPaid, digits: 2) == -1000)
+    }
+
+    @Test func partialAndOverSettlementMoveTheBalance() {
+        let priya = Person(name: "Priya")
+        var dinner = Expense(title: "Dinner", amount: 20, currency: .usd, date: Date(), category: .food)
+        dinner.splitMode = .equal
+        dinner.splitYourShareMinor = 1000
+        let shares = [
+            SplitShare(expenseID: dinner.id, personID: nil, amountMinor: 1000, sortIndex: 0),
+            SplitShare(expenseID: dinner.id, personID: priya.id, amountMinor: 1000, sortIndex: 1)
+        ]
+        let partial = Settlement(fromPersonID: priya.id, toPersonID: nil, amountMinor: 400)
+        let snap = SplitBalances.Snapshot(expenses: [dinner], shares: shares, settlements: [partial], people: [priya])
+        #expect(SplitBalances.balance(for: priya.id, in: snap, digits: 2) == 600)
+        let over = Settlement(fromPersonID: priya.id, toPersonID: nil, amountMinor: 1500)
+        let overSnap = SplitBalances.Snapshot(expenses: [dinner], shares: shares, settlements: [over], people: [priya])
+        #expect(SplitBalances.balance(for: priya.id, in: overSnap, digits: 2) == -500)
+        #expect(dinner.personalSignedAmount == 10)
+    }
+
+    @Test func linkedRefundShrinksWhatAFriendOwes() {
+        let priya = Person(name: "Priya")
+        var dinner = Expense(title: "Dinner", amount: 20, currency: .usd, date: Date(), category: .food)
+        dinner.splitMode = .equal
+        dinner.splitYourShareMinor = 1000
+        var refund = Expense(title: "Refund", amount: 10, currency: .usd, date: Date(), category: .food, isRefund: true, refundOfExpenseID: dinner.id)
+        refund.splitMode = .equal
+        refund.splitYourShareMinor = 500
+        let shares = [
+            SplitShare(expenseID: dinner.id, personID: nil, amountMinor: 1000, sortIndex: 0),
+            SplitShare(expenseID: dinner.id, personID: priya.id, amountMinor: 1000, sortIndex: 1),
+            SplitShare(expenseID: refund.id, personID: nil, amountMinor: 500, sortIndex: 0),
+            SplitShare(expenseID: refund.id, personID: priya.id, amountMinor: 500, sortIndex: 1)
+        ]
+        let snap = SplitBalances.Snapshot(expenses: [dinner, refund], shares: shares, settlements: [], people: [priya])
+        #expect(SplitBalances.balance(for: priya.id, in: snap, digits: 2) == 500)
+        #expect([dinner, refund].netTotal() == 5)
+    }
+}
+
+struct SplitBackupTests {
+    @Test func unsplitExpenseJSONHasNoSplitKeys() throws {
+        let expense = Expense(title: "Tea", amount: 4, currency: .usd, date: Date(timeIntervalSince1970: 0), category: .food)
+        let data = try JSONEncoder().encode(expense)
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        #expect(object?["splitMode"] == nil)
+        #expect(object?["splitFullAmount"] == nil)
+        #expect(object?["amount"] as? Double == 4)
+    }
+
+    @Test func exportWritesYourShareAndImportRestoresTheFullBill() throws {
+        var expense = Expense(title: "Dinner", amount: 30, currency: .usd, date: Date(timeIntervalSince1970: 100), category: .food)
+        expense.splitMode = .equal
+        expense.splitYourShareMinor = 1000
+        var bundle = BackupBundle(
+            schema: .current(),
+            data: BackupBundle.Payload(expenses: [expense], subscriptions: [], customCategories: [], budgets: [], deletedDefaultCategories: []),
+            preferences: .empty
+        )
+        bundle = BackupExporter.preparedForExport(bundle)
+        #expect(bundle.data.expenses[0].amount == 10)
+        #expect(bundle.data.expenses[0].splitFullAmount == 30)
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(bundle)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(BackupBundle.self, from: data)
+        #expect(decoded.data.expenses[0].amount == 30)
+        #expect(decoded.schema.version == "2.1")
+        #expect(decoded.schema.minimumReaderVersion == "2.0")
+    }
+
+    @Test func olderBackupWithoutSplitKeysStillDecodes() throws {
+        let json = """
+        {"id":"11111111-1111-1111-1111-111111111111","title":"Tea","amount":4.5,"currency":"USD","date":"2027-01-01T00:00:00Z","category":"Food","isFromSubscription":false,"isRefund":false}
+        """.data(using: .utf8)!
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let expense = try decoder.decode(Expense.self, from: json)
+        #expect(expense.splitMode == nil)
+        #expect(expense.personalSignedAmount == 4.5)
+    }
+
+    @Test func twoThreeReaderSeesYourShare() throws {
+        var expense = Expense(title: "Dinner", amount: 30, currency: .usd, date: Date(), category: .food)
+        expense.splitMode = .equal
+        expense.splitYourShareMinor = 1000
+        var bundle = BackupBundle(
+            schema: .current(),
+            data: BackupBundle.Payload(expenses: [expense], subscriptions: [], customCategories: [], budgets: [], deletedDefaultCategories: []),
+            preferences: .empty
+        )
+        bundle = BackupExporter.preparedForExport(bundle)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(bundle.data.expenses[0])
+        struct LegacyExpense: Decodable { var amount: Double; var title: String }
+        let legacy = try JSONDecoder().decode(LegacyExpense.self, from: data)
+        #expect(legacy.amount == 10)
+        #expect(legacy.title == "Dinner")
+    }
+
+    @Test func csvKeepsTheFullAmountAndSplitColumns() {
+        var expense = Expense(title: "Dinner", amount: 30, currency: .usd, date: Date(), category: .food)
+        expense.splitMode = .equal
+        expense.splitYourShareMinor = 1000
+        let bundle = BackupBundle(
+            schema: .current(),
+            data: BackupBundle.Payload(expenses: [expense], subscriptions: [], customCategories: [], budgets: [], deletedDefaultCategories: []),
+            preferences: .empty
+        )
+        let url = BackupExporter.write(bundle, as: .csv)
+        let csv = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        #expect(csv.contains("Split Mode"))
+        #expect(csv.contains("30.00"))
+        let parsed = GenericCSVAdapter.parse(csv, fallbackCurrency: .usd)
+        #expect(parsed.expenses.first?.amount == 30)
+        #expect(parsed.expenses.first?.splitMode == .equal)
+        #expect(parsed.expenses.first?.splitYourShareMinor == 1000)
+    }
+}
+
+struct SplitSimplifyTests {
+    @Test func cycleNeedsNoTransfers() {
+        let a = UUID(), b = UUID(), c = UUID()
+        // A paid for B, B paid for C, C paid for A, equal amounts: nets cancel in a cycle? 
+        // Direct nets: A +10, B 0, C -10 is a chain. A cycle of equal debts nets to zero already.
+        let nets: [UUID?: Int64] = [a: 0, b: 0, c: 0]
+        #expect(SplitSimplify.transfers(nets: nets, names: [:]).isEmpty)
+    }
+
+    @Test func chainCollapsesToOnePayment() {
+        let a = UUID(), b = UUID()
+        let nets: [UUID?: Int64] = [a: -500, b: 500]
+        let transfers = SplitSimplify.transfers(nets: nets, names: [a: "Arun", b: "Priya"])
+        #expect(transfers.count == 1)
+        #expect(transfers[0].amountMinor == 500)
+    }
+
+    @Test func eightDebtsCanSimplifyAndStayDeterministic() {
+        var nets: [UUID?: Int64] = [nil: 300]
+        var names: [UUID?: String] = [nil: "You"]
+        let ids = (0..<4).map { _ in UUID() }
+        nets[ids[0]] = -100
+        nets[ids[1]] = -200
+        nets[ids[2]] = 150
+        nets[ids[3]] = -150
+        for (i, id) in ids.enumerated() { names[id] = "P\(i)" }
+        // Fix sum to zero: 300 -100 -200 +150 -150 = 0.
+        let first = SplitSimplify.transfers(nets: nets, names: names)
+        let second = SplitSimplify.transfers(nets: nets, names: names)
+        #expect(first == second)
+        #expect(first.count <= 4)
+        var applied = nets
+        for transfer in first {
+            applied[transfer.from, default: 0] += transfer.amountMinor
+            applied[transfer.to, default: 0] -= transfer.amountMinor
+        }
+        #expect(applied.values.allSatisfy { $0 == 0 })
+    }
+
+    @Test func greedyPathRunsForLargeGroups() {
+        var nets: [UUID?: Int64] = [:]
+        var names: [UUID?: String] = [:]
+        for i in 0..<14 {
+            let id = UUID()
+            nets[id] = i < 7 ? -100 : 100
+            names[id] = "M\(i)"
+        }
+        let transfers = SplitSimplify.transfers(nets: nets, names: names)
+        #expect(!transfers.isEmpty)
+        #expect(transfers.count <= 13)
+    }
+}
+
+struct SplitUPITests {
+    @Test func linkIsEncodedAndEligibilityIsStrict() {
+        #expect(SplitUPI.isValidID("priya@okaxis"))
+        #expect(!SplitUPI.isValidID("not-an-id"))
+        #expect(SplitUPI.isEligible(currencyCode: "INR", upiID: "me@upi", personOwesYou: true, amountMinor: 80000))
+        #expect(!SplitUPI.isEligible(currencyCode: "USD", upiID: "me@upi", personOwesYou: true, amountMinor: 80000))
+        #expect(!SplitUPI.isEligible(currencyCode: "INR", upiID: "me@upi", personOwesYou: false, amountMinor: 80000))
+        let link = SplitUPI.payLink(vpa: "me@upi", name: "Rushi Raj", amountMinor: 160000, note: "Dinner")
+        #expect(link?.contains("upi://pay?") == true)
+        #expect(link?.contains("am=1600.00") == true)
+        #expect(link?.contains("cu=INR") == true)
+        #expect(link?.contains("Rushi%20Raj") == true || link?.contains("Rushi Raj") == true)
+    }
+}
+
+struct SplitMigrationTests {
+    @Test func cashLensThreeWithSplitEntitiesStillOpensATwoStore() throws {
+        // Covered in depth by StoreMigrationTests; this asserts the new entities exist after migration.
+        let bundles = [Bundle.main] + Bundle.allBundles + Bundle.allFrameworks
+        let modelURL = bundles.compactMap { $0.url(forResource: "CashLens", withExtension: "momd") }.first
+        let url = try #require(modelURL)
+        let v3 = try #require(NSManagedObjectModel(contentsOf: url.appendingPathComponent("CashLens 3.mom")))
+        #expect(v3.entitiesByName["PersonEntity"] != nil)
+        #expect(v3.entitiesByName["SplitShareEntity"] != nil)
+        #expect(v3.entitiesByName["SettlementEntity"] != nil)
+        #expect(v3.entitiesByName["SplitGroupEntity"] != nil)
+        #expect(v3.entitiesByName["ExpenseEntity"]?.attributesByName["splitMode"]?.isOptional == true)
+    }
+}

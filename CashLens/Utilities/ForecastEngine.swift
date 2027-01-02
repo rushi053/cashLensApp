@@ -156,14 +156,14 @@ enum ForecastEngine {
         }
 
         // Bucket discretionary history into per-day totals, keeping zeros.
-        // Uses `signedAmount` so refunds reduce a day's total and the
+        // Uses `personalSignedAmount` so refunds reduce a day's total and the
         // forecast learns from your actual net spending, not gross movement.
         // Days that net out to a negative are clamped to 0 because the
         // model can't meaningfully extrapolate "negative future spending".
         var dailyTotals: [Date: Double] = [:]
         for e in discretionaryHistory {
             let day = calendar.startOfDay(for: e.date)
-            dailyTotals[day, default: 0] += e.signedAmount
+            dailyTotals[day, default: 0] += e.personalSignedAmount
         }
         for (k, v) in dailyTotals where v < 0 {
             dailyTotals[k] = 0
@@ -413,7 +413,7 @@ enum ForecastEngine {
         for e in history {
             let daysAgo = max(0.0, Double(calendar.dateComponents([.day], from: e.date, to: today).day ?? 0))
             let weight = pow(0.5, daysAgo / decayHalfLifeDays)
-            let weighted = e.amount * weight
+            let weighted = abs(e.personalSignedAmount) * weight
             let key = Key(category: e.category, customId: e.customCategoryId)
             totals[key, default: 0] += weighted
             grandTotal += weighted

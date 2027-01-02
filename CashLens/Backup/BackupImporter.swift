@@ -410,6 +410,15 @@ enum BackupImporter {
         try importExpenses(RefundLinking.sanitized(preview.bundle.data.expenses), context: context, summary: &summary)
         try importSubscriptions(preview.bundle.data.subscriptions, context: context, summary: &summary)
         try importBudgets(preview.bundle.data.budgets, context: context, summary: &summary)
+        importPeople(preview.bundle.data.people, context: context)
+        let cleaned = SplitSanitizer.sanitize(
+            expenses: preview.bundle.data.expenses,
+            people: preview.bundle.data.people,
+            shares: preview.bundle.data.splitShares,
+            settlements: preview.bundle.data.settlements,
+            groups: preview.bundle.data.splitGroups
+        )
+        importSplitData(cleaned, context: context)
 
         if context.hasChanges {
             try context.save()
@@ -700,6 +709,10 @@ enum BackupImporter {
             defaults.set(value, forKey: UserDefaultsKeys.appearanceMode)
             summary.preferencesUpdated.append("Appearance")
         }
+        if let upi = prefs.myUPIID, SplitUPI.isValidID(upi) {
+            defaults.set(upi, forKey: UserDefaultsKeys.myUPIID)
+            summary.preferencesUpdated.append("UPI ID")
+        }
         if let tokens = prefs.preferredSummaryCategories,
            let data = try? JSONEncoder().encode(tokens) {
             defaults.set(data, forKey: UserDefaultsKeys.preferredSummaryCategories)
@@ -742,8 +755,63 @@ enum BackupImporter {
     /// = false` keeps the fetch to bare object IDs, so this stays cheap
     /// even at tens of thousands of rows. The viewContext picks the
     /// deletions up via `automaticallyMergesChangesFromParent`.
+    private static func importPeople(_ people: [Person], context: NSManagedObjectContext) {
+        for person in people {
+            let request = NSFetchRequest<PersonEntity>(entityName: "PersonEntity")
+            request.predicate = NSPredicate(format: "id == %@", person.id as CVarArg)
+            request.fetchLimit = 1
+            if (try? context.count(for: request)) ?? 0 > 0 { continue }
+            let entity = PersonEntity(context: context)
+            entity.apply(person)
+        }
+    }
+
+    private static func importSplitData(
+        _ cleaned: (expenses: [Expense], shares: [SplitShare], settlements: [Settlement], groups: [SplitGroup]),
+        context: NSManagedObjectContext
+    ) {
+        // People are imported from the preview bundle by the caller via sanitize inputs.
+        // This helper writes shares, settlements, groups, and refreshed split fields.
+        for expense in cleaned.expenses where expense.splitMode != nil {
+            let request = NSFetchRequest<ExpenseEntity>(entityName: "ExpenseEntity")
+            request.predicate = NSPredicate(format: "id == %@", expense.id as CVarArg)
+            request.fetchLimit = 1
+            if let entity = try? context.fetch(request).first {
+                entity.amount = expense.amount
+                entity.splitMode = expense.splitMode?.rawValue
+                entity.splitPayerPersonID = expense.splitPayerPersonID
+                entity.splitYourShareMinor = expense.splitYourShareMinor.map { NSNumber(value: $0) }
+                entity.splitGroupID = expense.splitGroupID
+            }
+        }
+        for share in cleaned.shares {
+            let request = NSFetchRequest<SplitShareEntity>(entityName: "SplitShareEntity")
+            request.predicate = NSPredicate(format: "id == %@", share.id as CVarArg)
+            request.fetchLimit = 1
+            if (try? context.count(for: request)) ?? 0 > 0 { continue }
+            let entity = SplitShareEntity(context: context)
+            entity.apply(share)
+        }
+        for settlement in cleaned.settlements {
+            let request = NSFetchRequest<SettlementEntity>(entityName: "SettlementEntity")
+            request.predicate = NSPredicate(format: "id == %@", settlement.id as CVarArg)
+            request.fetchLimit = 1
+            if (try? context.count(for: request)) ?? 0 > 0 { continue }
+            let entity = SettlementEntity(context: context)
+            entity.apply(settlement)
+        }
+        for group in cleaned.groups {
+            let request = NSFetchRequest<SplitGroupEntity>(entityName: "SplitGroupEntity")
+            request.predicate = NSPredicate(format: "id == %@", group.id as CVarArg)
+            request.fetchLimit = 1
+            if (try? context.count(for: request)) ?? 0 > 0 { continue }
+            let entity = SplitGroupEntity(context: context)
+            entity.apply(group)
+        }
+    }
+
     private static func wipeStore(context: NSManagedObjectContext) throws {
-        let entities = ["ExpenseEntity", "SubscriptionEntity", "CustomCategoryEntity", "BudgetEntity"]
+        let entities = ["ExpenseEntity", "SubscriptionEntity", "CustomCategoryEntity", "BudgetEntity", "PersonEntity", "SplitShareEntity", "SettlementEntity", "SplitGroupEntity"]
         for name in entities {
             let request = NSFetchRequest<NSManagedObject>(entityName: name)
             request.includesPropertyValues = false
@@ -776,7 +844,8 @@ enum BackupImporter {
             UserDefaultsKeys.backupReminderEnabled,
             UserDefaultsKeys.backupReminderDayOfMonth,
             UserDefaultsKeys.backupReminderHour,
-            UserDefaultsKeys.backupReminderMinute
+            UserDefaultsKeys.backupReminderMinute,
+            UserDefaultsKeys.myUPIID
         ]
         for key in keys {
             defaults.removeObject(forKey: key)

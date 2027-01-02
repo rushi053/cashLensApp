@@ -697,6 +697,75 @@ final class CashLensUITests: XCTestCase {
     }
 
     @MainActor
+    func testSplitExpenseShowsBalanceAndTodayCard() throws {
+        let backup = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cashlens-split.cashlens.json")
+        let json = """
+        {
+          "schema": { "version": "2.1", "minimumReaderVersion": "2.0", "exportedAt": "2027-01-02T08:00:00Z", "appVersion": "2.4 (12)", "device": "iPhone" },
+          "data": {
+            "expenses": [
+              { "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "title": "Dinner", "amount": 30, "currency": "USD", "date": "2027-01-02T18:00:00Z", "category": "Food", "isFromSubscription": false, "isRefund": false, "splitMode": "equal", "splitYourShareMinor": 1000 }
+            ],
+            "subscriptions": [],
+            "customCategories": [],
+            "budgets": [],
+            "deletedDefaultCategories": [],
+            "people": [
+              { "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "name": "Priya", "colorIndex": 0, "createdAt": "2027-01-02T08:00:00Z", "isArchived": false }
+            ],
+            "splitShares": [
+              { "id": "cccccccc-cccc-cccc-cccc-cccccccccccc", "expenseID": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "amountMinor": 1000, "sortIndex": 0 },
+              { "id": "dddddddd-dddd-dddd-dddd-dddddddddddd", "expenseID": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "personID": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "amountMinor": 2000, "sortIndex": 1 }
+            ]
+          },
+          "preferences": { "selectedCurrency": "USD" }
+        }
+        """
+        try json.write(to: backup, atomically: true, encoding: .utf8)
+
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES",
+            "-CLSeedBackupFile", backup.path
+        ]
+        app.launch()
+
+        let todayCard = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "You're owed")).firstMatch
+        XCTAssertTrue(todayCard.waitForExistence(timeout: 12), "Today splits card missing while a balance is open")
+
+        let you = app.tabBars.buttons["You"].exists ? app.tabBars.buttons["You"] : app.buttons["You"].firstMatch
+        XCTAssertTrue(you.waitForExistence(timeout: 8), "You tab missing")
+        you.tap()
+
+        let splits = app.staticTexts["Splits"].firstMatch
+        XCTAssertTrue(splits.waitForExistence(timeout: 6), "Splits row missing under You")
+        splits.tap()
+
+        let owed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Priya owes you")).firstMatch
+        XCTAssertTrue(owed.waitForExistence(timeout: 8), "Priya balance missing on Splits")
+    }
+
+    @MainActor
+    func testUnsplitUserDoesNotSeeTodaySplitsCard() throws {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES"
+        ]
+        app.launch()
+        let today = app.tabBars.buttons["Today"].exists ? app.tabBars.buttons["Today"] : app.buttons["Today"].firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 12), "Today tab missing")
+        let card = app.staticTexts["You're owed"]
+        XCTAssertFalse(card.waitForExistence(timeout: 3), "Splits card showed with no open balance")
+    }
+
+    @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {
             // This measures how long it takes to launch your application.

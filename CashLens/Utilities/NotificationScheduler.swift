@@ -551,7 +551,7 @@ private enum DigestStatsCalculator {
         var byCategory: [String: Double] = [:]
         for e in filtered {
             let name = categoryDisplayName(e)
-            byCategory[name, default: 0] += e.signedAmount
+            byCategory[name, default: 0] += e.personalSignedAmount
         }
         let topCategoryName = byCategory.max(by: { $0.value < $1.value })?.key
         
@@ -559,7 +559,7 @@ private enum DigestStatsCalculator {
         var byDay: [Date: Double] = [:]
         for e in filtered {
             let d = calendar.startOfDay(for: e.date)
-            byDay[d, default: 0] += e.signedAmount
+            byDay[d, default: 0] += e.personalSignedAmount
         }
         let biggestDayDate = byDay.max(by: { $0.value < $1.value })?.key
         let df = DateFormatter()

@@ -50,6 +50,8 @@ enum GenericCSVAdapter {
         case refundOf = "Refund Of"
         case expenseID = "ID"
         case isRefund = "Is Refund"
+        case splitMode = "Split Mode"
+        case yourShare = "Your Share"
         case ignore = "Ignore"
     }
 
@@ -72,7 +74,9 @@ enum GenericCSVAdapter {
         // CashLens flat CSV only. Foreign statements do not use these headers.
         (.refundOf, ["refund of", "refund_of"]),
         (.expenseID, ["id"]),
-        (.isRefund, ["is refund", "is_refund"])
+        (.isRefund, ["is refund", "is_refund"]),
+        (.splitMode, ["split mode", "split_mode"]),
+        (.yourShare, ["your share", "your_share"])
     ]
 
     /// Parse an arbitrary CSV `String` into a `Result`. The first non-empty
@@ -262,6 +266,12 @@ enum GenericCSVAdapter {
         }
         if expense.isRefund, let link = value(.refundOf), let original = UUID(uuidString: link) {
             expense.refundOfExpenseID = original
+        }
+        if let mode = value(.splitMode), let parsed = SplitMode(rawValue: mode) {
+            expense.splitMode = parsed
+            if let shareText = value(.yourShare), let share = Double(shareText) {
+                expense.splitYourShareMinor = SplitMath.minorUnits(share, digits: currency.fractionDigits)
+            }
         }
         return expense
     }

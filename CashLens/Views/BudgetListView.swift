@@ -374,7 +374,7 @@ struct BudgetListView: View {
                             matches = expense.category == .custom && expense.customCategoryId == id
                         }
                         guard matches else { return partial }
-                        return partial + (expense.amount.isFinite ? expense.signedAmount : 0)
+                        return partial + (expense.amount.isFinite ? expense.personalSignedAmount : 0)
                     }
                     map[budget.id] = max(0, raw)
                 }

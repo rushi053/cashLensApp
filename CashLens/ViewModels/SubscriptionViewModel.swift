@@ -399,6 +399,13 @@ class SubscriptionViewModel: NSObject, ObservableObject {
             print("markSubscriptionAsPaid: expense save failed — due date not advanced")
             return
         }
+        if let logged = expenseViewModel.expenses.first(where: { $0.subscriptionId == subscription.id && $0.title == expense.title }) {
+            var splitExpense = logged
+            expenseViewModel.applyBillTemplate(subscription, to: &splitExpense)
+        } else {
+            var splitExpense = expense
+            expenseViewModel.applyBillTemplate(subscription, to: &splitExpense)
+        }
         
         // Update subscription's next due date (anchor-based; see
         // `Subscription.updateNextDueDate`)

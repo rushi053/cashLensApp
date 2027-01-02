@@ -111,6 +111,7 @@ struct TodayView: View {
     /// (the same sheet Profile uses) so there's one canonical
     /// budget-management surface app-wide.
     @State private var showingBudgetList = false
+    @State private var showingSplits = false
 
     /// Per-budget snapshots used by the stacked-budgets card when
     /// the user has 2+ active budgets. Recomputed off-main on the
@@ -258,6 +259,9 @@ struct TodayView: View {
                 sectionOrder: $sectionOrder,
                 hiddenSections: $hiddenSections
             )
+        }
+        .sheet(isPresented: $showingSplits) {
+            SplitsHomeView()
         }
         .sheet(isPresented: $showingBudgetList) {
             // Env objects (ExpenseViewModel / CategoryViewModel /
@@ -474,6 +478,8 @@ struct TodayView: View {
                 return !viewModel.expenses.isEmpty
             case .insight:
                 return !viewModel.expenses.isEmpty && todayInsight != nil
+            case .splits:
+                return SplitBalances.hasOpenBalance(in: viewModel.splitSnapshot, digits: viewModel.splitDigits)
             }
         }
     }
@@ -495,7 +501,32 @@ struct TodayView: View {
             if let insight = todayInsight {
                 insightCard(for: insight)
             }
+        case .splits:
+            splitsTodayCard
         }
+    }
+
+    private var splitsTodayCard: some View {
+        let owed = SplitBalances.owedToYou(in: viewModel.splitSnapshot, digits: viewModel.splitDigits)
+        let owe = SplitBalances.youOwe(in: viewModel.splitSnapshot, digits: viewModel.splitDigits)
+        return Button {
+            showingSplits = true
+        } label: {
+            VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                Text(SplitStrings.todaySplits)
+                    .font(Theme.Typography.sectionTitle)
+                    .foregroundColor(.primary)
+                Text("\(SplitStrings.owedToYou) \(viewModel.formattedMinor(owed)) · \(SplitStrings.youOwe) \(viewModel.formattedMinor(owe))")
+                    .font(Theme.Typography.rowTitle)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Spacing.lg)
+            .cardSurface()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(SplitStrings.todaySplits). \(SplitStrings.owedToYou) \(viewModel.formattedMinor(owed)). \(SplitStrings.youOwe) \(viewModel.formattedMinor(owe))")
     }
 
     var greeting: String {
@@ -2379,10 +2410,10 @@ struct SummaryStats: Sendable, Equatable {
         // this month" and Insights' TOTAL SPENT for the same period
         // (both net). Showing a gross figure here put two different
         // "This Month" totals on one screen whenever a refund existed.
-        let total = max(0, inRange.reduce(0) { $0 + $1.signedAmount })
+        let total = max(0, inRange.reduce(0) { $0 + $1.personalSignedAmount })
         // Refunds stay out of the top-category breakdown — a "Top
         // Category" of "Refunds" would read as celebratory nonsense.
-        let filtered = inRange.filter { $0.signedAmount > 0 }
+        let filtered = inRange.filter { $0.personalSignedAmount > 0 }
 
         // Aggregate by display key (category name) so default and
         // custom categories with the same display name collapse
@@ -2402,14 +2433,14 @@ struct SummaryStats: Sendable, Equatable {
                 color = e.category.color
             }
             var existing = byCategory[key] ?? (0, icon, color)
-            existing.amount += e.signedAmount
+            existing.amount += e.personalSignedAmount
             byCategory[key] = existing
         }
 
         let top = byCategory.max(by: { $0.value.amount < $1.value.amount })
         // Share of gross spend, so the percentage can't exceed 100 when
         // refunds pull the net total down.
-        let gross = filtered.reduce(0) { $0 + $1.signedAmount }
+        let gross = filtered.reduce(0) { $0 + $1.personalSignedAmount }
         let topPct = gross > 0 ? ((top?.value.amount ?? 0) / gross) : 0
 
         return SummaryStats(
@@ -2624,7 +2655,7 @@ struct TodayVerdict: Sendable, Equatable {
         let monthInterval = cal.dateInterval(of: .month, for: now) ?? DateInterval(start: now, end: now)
         let spent = expenses
             .filter { $0.date >= monthInterval.start && $0.date < monthInterval.end }
-            .reduce(0) { $0 + $1.signedAmount }
+            .reduce(0) { $0 + $1.personalSignedAmount }
         let totalDays = cal.range(of: .day, in: .month, for: now)?.count ?? 30
         let daysElapsed = max(1, cal.dateComponents([.day], from: monthInterval.start, to: now).day.map { $0 + 1 } ?? 1)
         // Count today, matching Budget.daysRemaining. On the last day
@@ -2676,7 +2707,7 @@ struct TodayVerdict: Sendable, Equatable {
         let dayEnd = cal.date(byAdding: .day, value: 1, to: dayStart) ?? now
         return expenses
             .filter { $0.date >= dayStart && $0.date < dayEnd }
-            .reduce(0) { $0 + max($1.signedAmount, 0) }
+            .reduce(0) { $0 + max($1.personalSignedAmount, 0) }
     }
 }
 
@@ -2723,7 +2754,7 @@ struct WeekStripDay: Sendable, Identifiable {
         var byDay: [Date: (total: Double, byCategory: [String: Double])] = [:]
         for e in expenses where e.date >= startWindow && e.date < cal.date(byAdding: .day, value: 1, to: today)! {
             let day = cal.startOfDay(for: e.date)
-            let signed = max(e.signedAmount, 0)  // refunds don't tint
+            let signed = max(e.personalSignedAmount, 0)  // refunds don't tint
             var bucket = byDay[day] ?? (0, [:])
             bucket.total += signed
             // Resolve a color key. Custom categories use their stored
@@ -2824,10 +2855,10 @@ struct TodayInsight: Sendable, Equatable {
         // recent average.
         let todaySpend = expenses
             .filter { $0.date >= todayStart && $0.date < todayEnd }
-            .reduce(0) { $0 + max($1.signedAmount, 0) }
+            .reduce(0) { $0 + max($1.personalSignedAmount, 0) }
         let weekSpend = expenses
             .filter { $0.date >= weekStart && $0.date < todayStart }
-            .reduce(0) { $0 + max($1.signedAmount, 0) }
+            .reduce(0) { $0 + max($1.personalSignedAmount, 0) }
         let weekDailyAvg = weekSpend / 7
         if todaySpend > weekDailyAvg * 1.6, weekDailyAvg > 0 {
             return TodayInsight(
@@ -2859,7 +2890,7 @@ struct TodayInsight: Sendable, Equatable {
         // Default heuristic: largest expense this month so far.
         let monthMax = expenses
             .filter { $0.date >= monthInterval.start && $0.date < monthInterval.end }
-            .max(by: { $0.signedAmount < $1.signedAmount })
+            .max(by: { $0.personalSignedAmount < $1.personalSignedAmount })
         if let biggest = monthMax {
             let categoryName: String
             if biggest.category == .custom,

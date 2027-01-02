@@ -39,6 +39,10 @@
         <attribute name="paymentMethod" optional="YES" attributeType="String"/>
         <attribute name="receiptImagePath" optional="YES" attributeType="String"/>
         <attribute name="refundOfExpenseID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="splitGroupID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="splitMode" optional="YES" attributeType="String"/>
+        <attribute name="splitPayerPersonID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="splitYourShareMinor" optional="YES" attributeType="Integer 64" usesScalarValueType="NO"/>
         <attribute name="subscriptionId" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="tags" optional="YES" attributeType="Transformable" valueTransformerName="NSSecureUnarchiveFromDataTransformerName" customClassName="NSArray"/>
         <attribute name="title" attributeType="String"/>
@@ -85,6 +89,9 @@
         <attribute name="notes" optional="YES" attributeType="String"/>
         <attribute name="reminderDaysBefore" attributeType="Integer 16" defaultValueString="1" usesScalarValueType="YES"/>
         <attribute name="reminderEnabled" attributeType="Boolean" defaultValueString="YES" usesScalarValueType="YES"/>
+        <attribute name="splitGroupID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="splitMode" optional="YES" attributeType="String"/>
+        <attribute name="splitTemplate" optional="YES" attributeType="Transformable" valueTransformerName="NSSecureUnarchiveFromDataTransformerName"/>
         <attribute name="startDate" attributeType="Date" usesScalarValueType="NO"/>
         <!--
             PERF: Indexes match the FRC sort + active-only fetches used
@@ -99,6 +106,67 @@
         </fetchIndex>
         <fetchIndex name="byIsActive">
             <fetchIndexElement property="isActive" type="Binary" order="ascending"/>
+        </fetchIndex>
+    </entity>
+    <entity name="PersonEntity" representedClassName="PersonEntity" syncable="YES" codeGenerationType="class">
+        <attribute name="colorIndex" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="isArchived" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="lastRemindedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="lastUsedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="mergedIntoID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="name" attributeType="String"/>
+        <fetchIndex name="byId">
+            <fetchIndexElement property="id" type="Binary" order="ascending"/>
+        </fetchIndex>
+    </entity>
+    <entity name="SplitShareEntity" representedClassName="SplitShareEntity" syncable="YES" codeGenerationType="class">
+        <attribute name="amountMinor" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="expenseID" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="inputValue" optional="YES" attributeType="Double" usesScalarValueType="NO"/>
+        <attribute name="personID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="sortIndex" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <fetchIndex name="byExpenseID">
+            <fetchIndexElement property="expenseID" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <fetchIndex name="byPersonID">
+            <fetchIndexElement property="personID" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <fetchIndex name="byId">
+            <fetchIndexElement property="id" type="Binary" order="ascending"/>
+        </fetchIndex>
+    </entity>
+    <entity name="SettlementEntity" representedClassName="SettlementEntity" syncable="YES" codeGenerationType="class">
+        <attribute name="amountMinor" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="date" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="fromPersonID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="groupID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="note" optional="YES" attributeType="String"/>
+        <attribute name="paymentMethod" optional="YES" attributeType="String"/>
+        <attribute name="toPersonID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <fetchIndex name="byDate">
+            <fetchIndexElement property="date" type="Binary" order="descending"/>
+        </fetchIndex>
+        <fetchIndex name="byId">
+            <fetchIndexElement property="id" type="Binary" order="ascending"/>
+        </fetchIndex>
+    </entity>
+    <entity name="SplitGroupEntity" representedClassName="SplitGroupEntity" syncable="YES" codeGenerationType="class">
+        <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="emoji" optional="YES" attributeType="String"/>
+        <attribute name="endDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="isArchived" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="memberIDs" optional="YES" attributeType="Transformable" valueTransformerName="NSSecureUnarchiveFromDataTransformerName" customClassName="NSArray"/>
+        <attribute name="name" attributeType="String"/>
+        <attribute name="simplifyDebts" attributeType="Boolean" defaultValueString="YES" usesScalarValueType="YES"/>
+        <attribute name="startDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <fetchIndex name="byId">
+            <fetchIndexElement property="id" type="Binary" order="ascending"/>
         </fetchIndex>
     </entity>
 </model>

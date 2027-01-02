@@ -302,6 +302,11 @@ struct StoreMigrationTests {
         #expect(rows.first?.value(forKey: "title") as? String == "Migrated tea")
         #expect(rows.first?.value(forKey: "isRefund") as? Bool == true)
         #expect(rows.first?.value(forKey: "refundOfExpenseID") == nil)
+        #expect(rows.first?.value(forKey: "splitMode") == nil)
+        let migratedPeople = try reader.viewContext.fetch(NSFetchRequest<NSManagedObject>(entityName: "PersonEntity"))
+        #expect(migratedPeople.isEmpty)
+        let migratedShares = try reader.viewContext.fetch(NSFetchRequest<NSManagedObject>(entityName: "SplitShareEntity"))
+        #expect(migratedShares.isEmpty)
 
         let bills = try reader.viewContext.fetch(NSFetchRequest<NSManagedObject>(entityName: "SubscriptionEntity"))
         #expect(bills.count == 1)

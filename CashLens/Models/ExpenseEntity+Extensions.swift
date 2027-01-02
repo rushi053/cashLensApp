@@ -25,6 +25,10 @@ extension ExpenseEntity {
         // the actual URL from this filename at read time.
         entity.receiptImagePath = expense.receiptImagePath
         entity.refundOfExpenseID = expense.isRefund ? expense.refundOfExpenseID : nil
+        entity.splitMode = expense.splitMode?.rawValue
+        entity.splitPayerPersonID = expense.splitPayerPersonID
+        entity.splitYourShareMinor = expense.splitYourShareMinor.map { NSNumber(value: $0) }
+        entity.splitGroupID = expense.splitGroupID
         if let tagList = expense.tags, !tagList.isEmpty {
             entity.tags = tagList as NSArray
         } else {
@@ -50,7 +54,11 @@ extension ExpenseEntity {
             isRefund: self.isRefund,
             paymentMethod: PaymentMethod.tolerant(from: self.paymentMethod),
             receiptImagePath: self.receiptImagePath,
-            refundOfExpenseID: self.refundOfExpenseID
+            refundOfExpenseID: self.refundOfExpenseID,
+            splitMode: self.splitMode.flatMap(SplitMode.init(rawValue:)),
+            splitPayerPersonID: self.splitPayerPersonID,
+            splitYourShareMinor: self.splitYourShareMinor?.int64Value,
+            splitGroupID: self.splitGroupID
         )
     }
 

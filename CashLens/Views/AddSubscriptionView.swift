@@ -65,6 +65,9 @@ struct AddSubscriptionView: View {
     @State private var showDeleteConfirm = false
     @State private var isSaving = false
     @State private var moreOptionsExpanded: Bool
+    @State private var showingSplitSheet = false
+    @State private var splitDraft = SplitDraft()
+    @State private var splitDraftActive = false
 
     @FocusState private var focusedField: Field?
     private enum Field: Hashable { case name, amount, notes }
@@ -147,6 +150,20 @@ struct AddSubscriptionView: View {
         // App-wide sheet convention: visible grab handle on every
         // custom-chrome sheet, with the header giving it clear air.
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showingSplitSheet) {
+            SplitSheetView(
+                viewModel: expenseViewModel,
+                total: expenseViewModel.parseAmount(amount) ?? 0,
+                allowsTrip: true,
+                draft: $splitDraft,
+                onDone: { splitDraftActive = true },
+                onRemove: {
+                    splitDraftActive = false
+                    splitDraft = SplitDraft()
+                }
+            )
+        }
+        .onAppear { loadBillSplitIfNeeded() }
         .alert("Delete Subscription?", isPresented: $showDeleteConfirm) {
             Button("Delete", role: .destructive) { deleteSubscription() }
             Button("Cancel", role: .cancel) {}
@@ -214,6 +231,7 @@ struct AddSubscriptionView: View {
                 compactNameField
                 smartCategoryRow
                 inlineDateField
+                billSplitRow
                 moreOptionsSection
             }
             .padding(.horizontal, Theme.Spacing.xxl)
@@ -1076,6 +1094,50 @@ struct AddSubscriptionView: View {
         return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var billSplitRow: some View {
+        Button {
+            guard let value = expenseViewModel.parseAmount(amount), value > 0 else { return }
+            showingSplitSheet = true
+            HapticManager.shared.lightTap()
+        } label: {
+            HStack {
+                Image(systemName: "person.2")
+                    .foregroundColor(.appPrimary)
+                VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                    Text(SplitStrings.billSplit)
+                        .font(Theme.Typography.rowTitle)
+                        .foregroundColor(.primary)
+                    Text(splitDraftActive ? SplitStrings.billSplitHint : SplitStrings.pill)
+                        .font(Theme.Typography.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+            }
+            .padding(Theme.Spacing.lg)
+            .cardSurface()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(SplitStrings.billSplit)
+    }
+
+    private func loadBillSplitIfNeeded() {
+        guard let editing = editingSubscription, let mode = editing.splitMode, let template = editing.splitTemplate else { return }
+        splitDraftActive = true
+        splitDraft.mode = mode
+        splitDraft.groupID = editing.splitGroupID
+        splitDraft.payerPersonID = editing.splitPayerPersonID
+        splitDraft.rows = template.map { entry in
+            SplitDraftRow(
+                personID: entry.personID,
+                name: expenseViewModel.personName(entry.personID),
+                included: entry.included,
+                sortIndex: entry.sortIndex,
+                inputText: entry.inputValue.map { String($0) } ?? "",
+                shares: max(0, Int(entry.inputValue ?? 1))
+            )
+        }
+    }
+
     // MARK: - Persistence
 
     private func saveSubscription() {
@@ -1100,6 +1162,24 @@ struct AddSubscriptionView: View {
         }
         subscription.reminderEnabled = reminderEnabled
         subscription.reminderDaysBefore = reminderDaysBefore
+        if splitDraftActive {
+            subscription.splitMode = splitDraft.mode
+            subscription.splitGroupID = splitDraft.groupID
+            subscription.splitPayerPersonID = splitDraft.payerPersonID
+            subscription.splitTemplate = splitDraft.rows.map {
+                SplitTemplateEntry(
+                    personID: $0.personID,
+                    inputValue: splitDraft.mode == .shares ? Double($0.shares) : Double($0.inputText.replacingOccurrences(of: ",", with: ".")),
+                    sortIndex: $0.sortIndex,
+                    included: $0.included
+                )
+            }
+        } else {
+            subscription.splitMode = nil
+            subscription.splitTemplate = nil
+            subscription.splitGroupID = nil
+            subscription.splitPayerPersonID = nil
+        }
 
         Task {
             if let editing = editingSubscription {

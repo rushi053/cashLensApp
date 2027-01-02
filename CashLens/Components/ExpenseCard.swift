@@ -82,7 +82,9 @@ struct ExpenseCard: View, Equatable {
         // without waiting for a navigation refresh.
         lhs.expense.receiptImagePath == rhs.expense.receiptImagePath &&
         lhs.linkedRefundTotal == rhs.linkedRefundTotal &&
-        lhs.formattedLinkedRefund == rhs.formattedLinkedRefund
+        lhs.formattedLinkedRefund == rhs.formattedLinkedRefund &&
+        lhs.expense.splitMode == rhs.expense.splitMode &&
+        lhs.expense.splitYourShareMinor == rhs.expense.splitYourShareMinor
     }
 
     var body: some View {
@@ -170,7 +172,7 @@ struct ExpenseCard: View, Equatable {
             if badgesBelow {
                 VStack(alignment: .leading, spacing: 4) {
                     title
-                    if expense.isRefund || linkedRefundTotal > 0 || expense.receiptImagePath != nil {
+                    if expense.isRefund || linkedRefundTotal > 0 || expense.receiptImagePath != nil || expense.isSplit {
                         titleBadges
                     }
                 }
@@ -200,6 +202,16 @@ struct ExpenseCard: View, Equatable {
 
             if expense.receiptImagePath != nil {
                 receiptBadge
+            }
+
+            if expense.isSplit {
+                Image(systemName: "person.2")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.appPrimary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.appPrimary.opacity(0.14)))
+                    .accessibilityLabel(SplitStrings.activityBadge)
             }
         }
     }
@@ -241,12 +253,39 @@ struct ExpenseCard: View, Equatable {
     }
 
     private var amountText: some View {
-        Text(expense.isRefund ? "−\(formattedAmount)" : formattedAmount)
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .foregroundColor(expense.isRefund ? .green : .primary)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(expense.isRefund ? "−\(displayedAmount)" : displayedAmount)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundColor(expense.isRefund ? .green : .primary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            if expense.isSplit, expense.splitPayerPersonID == nil {
+                Text("\(SplitStrings.ofFullBill) \(formattedAmount)")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(splitAccessibilityAmount)
+    }
+
+    private var displayedAmount: String {
+        guard expense.isSplit, let minor = expense.splitYourShareMinor else { return formattedAmount }
+        let share = SplitMath.amount(fromMinor: minor, digits: expense.currency.fractionDigits)
+        let digits = expense.currency.fractionDigits
+        let number = MoneyFormat.decimalString(share, fractionDigits: digits, currencyCode: expense.currency.rawValue)
+        return "\(currencySymbol)\(number)"
+    }
+
+    private var splitAccessibilityAmount: String {
+        guard expense.isSplit else { return expense.isRefund ? "−\(formattedAmount)" : formattedAmount }
+        let share = displayedAmount
+        if expense.splitPayerPersonID == nil {
+            return "\(share), \(SplitStrings.ofFullBill) \(formattedAmount)"
+        }
+        return share
     }
 
     private func dateText(fixedWidth: Bool) -> some View {

@@ -56,6 +56,10 @@ struct AddExpenseView: View {
     /// Purchase this refund points at. Nil means unlinked.
     @State private var refundOfExpenseID: UUID?
     @State private var showingRefundPicker = false
+    @State private var showingSplitSheet = false
+    @State private var splitDraft = SplitDraft()
+    @State private var splitDraftActive = false
+    @State private var splitAmountAlert = false
     /// Optional payment instrument. Free for everyone — capturing this is
     /// frictionless data; the Pro analytics donut on Statistics is what
     /// users upgrade for.
@@ -584,6 +588,7 @@ struct AddExpenseView: View {
             // changes is a cheap no-op.
             await loadReceiptImage(for: receiptImagePath)
             restoreDraftIfPresent()
+            loadExistingSplitIfNeeded()
         }
         .sheet(isPresented: $showingTemplatesSheet) {
             templatesSheet
@@ -601,6 +606,22 @@ struct AddExpenseView: View {
         }
         // Present from the sheet root. A sheet attached inside the
         // scrolling form does not appear, which left Refund for inert.
+        .sheet(isPresented: $showingSplitSheet) {
+            SplitSheetView(
+                viewModel: viewModel,
+                total: viewModel.parseAmount(amount) ?? 0,
+                allowsTrip: true,
+                draft: $splitDraft,
+                onDone: { splitDraftActive = true },
+                onRemove: {
+                    splitDraftActive = false
+                    splitDraft = SplitDraft()
+                }
+            )
+        }
+        .alert(SplitStrings.needAmount, isPresented: $splitAmountAlert) {
+            Button(SplitStrings.done, role: .cancel) {}
+        }
         .sheet(isPresented: $showingRefundPicker) {
             RefundLinkPicker(
                 expenses: viewModel.expenses,
@@ -699,6 +720,7 @@ struct AddExpenseView: View {
             paymentSelectorPill
             heroAmountEyebrow
             heroAmountValueRow
+            splitSummaryChip
 
             if amountFilledFromReceipt {
                 filledFromReceiptChip
@@ -824,6 +846,7 @@ struct AddExpenseView: View {
 
             HStack {
                 Spacer()
+                splitCornerButton
                 refundCornerToggle
             }
         }
@@ -3622,6 +3645,7 @@ struct AddExpenseView: View {
                 receiptImagePath
             )
             persistRefundLinkAfterEdit()
+            persistSplitAfterEdit()
 
             SaveConfirmationReporter.report(
                 message: "Updated \(viewModel.formattedAmount(amountValue)) · \(savedCategoryDisplayName)"
@@ -3717,6 +3741,133 @@ struct AddExpenseView: View {
     
     /// The edit callback predates refund links, so the parent writes
     /// the other fields and this writes the link onto the saved row.
+    private var splitCornerButton: some View {
+        Button {
+            guard let value = viewModel.parseAmount(amount), value > 0 else {
+                splitAmountAlert = true
+                return
+            }
+            if isRefund, let original = refundOfExpenseID,
+               viewModel.expenses.first(where: { $0.id == original })?.isSplit == true {
+                return
+            }
+            showingSplitSheet = true
+            HapticManager.shared.lightTap()
+        } label: {
+            HStack(spacing: Theme.Spacing.xs) {
+                Image(systemName: "person.2")
+                    .font(.system(size: 11, weight: .bold))
+                Text(SplitStrings.pill)
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundColor(splitDraftActive ? .appPrimary : .secondary)
+            .padding(.horizontal, Theme.Spacing.sm)
+            .padding(.vertical, 5)
+            .background(
+                Capsule().fill(splitDraftActive ? Color.appPrimary.opacity(0.12) : Color.secondary.opacity(0.10))
+            )
+            .overlay(
+                Capsule().stroke(splitDraftActive ? Color.appPrimary.opacity(0.30) : Color.clear, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(splitDraftActive ? SplitStrings.splitWithA11y(count: splitDraft.includedRows.filter { $0.personID != nil }.count, share: splitShareText) : SplitStrings.splitOffA11y)
+    }
+
+    @ViewBuilder
+    private var splitSummaryChip: some View {
+        if isRefund, let original = refundOfExpenseID,
+           let purchase = viewModel.expenses.first(where: { $0.id == original }), purchase.isSplit {
+                Text(SplitStrings.splitLikeOriginal)
+                .font(Theme.Typography.caption.weight(.semibold))
+                .foregroundColor(.secondary)
+        } else if splitDraftActive {
+            Button {
+                showingSplitSheet = true
+            } label: {
+                Text(splitChipText)
+                    .font(Theme.Typography.caption.weight(.semibold))
+                    .foregroundColor(.appPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var splitShareText: String {
+        let total = viewModel.parseAmount(amount) ?? 0
+        let minor = SplitMath.minorUnits(total, digits: viewModel.splitDigits)
+        let participants = splitDraft.includedRows.map {
+            SplitMath.Participant(personID: $0.personID, sortIndex: $0.sortIndex, inputValue: Double($0.inputText), shares: $0.shares)
+        }
+        let your = SplitMath.allocate(mode: splitDraft.mode, totalMinor: minor, participants: participants, digits: viewModel.splitDigits)?
+            .first(where: { $0.personID == nil })?.amountMinor ?? 0
+        return viewModel.formattedMinor(your)
+    }
+
+    private var splitChipText: String {
+        let names = splitDraft.includedRows.filter { $0.personID != nil }.map(\.name).joined(separator: ", ")
+        let total = viewModel.parseAmount(amount) ?? 0
+        let minor = SplitMath.minorUnits(total, digits: viewModel.splitDigits)
+        let participants = splitDraft.includedRows.map {
+            SplitMath.Participant(personID: $0.personID, sortIndex: $0.sortIndex, inputValue: Double($0.inputText.replacingOccurrences(of: ",", with: ".")), shares: $0.shares)
+        }
+        let allocations = SplitMath.allocate(mode: splitDraft.mode, totalMinor: minor, participants: participants, digits: viewModel.splitDigits) ?? []
+        let your = allocations.first(where: { $0.personID == nil })?.amountMinor ?? 0
+        if let payer = splitDraft.payerPersonID {
+            return SplitStrings.pillOnFriend(name: viewModel.personName(payer), share: viewModel.formattedMinor(your), owe: viewModel.formattedMinor(your))
+        }
+        let owed = allocations.filter { $0.personID != nil }.reduce(Int64(0)) { $0 + $1.amountMinor }
+        return SplitStrings.pillOnYou(names: names, share: viewModel.formattedMinor(your), owed: viewModel.formattedMinor(owed))
+    }
+
+    private func loadExistingSplitIfNeeded() {
+        guard isEditing, let expenseId, let expense = viewModel.expenses.first(where: { $0.id == expenseId }),
+              let mode = expense.splitMode else { return }
+        splitDraftActive = true
+        splitDraft.mode = mode
+        splitDraft.payerPersonID = expense.splitPayerPersonID
+        splitDraft.groupID = expense.splitGroupID
+        let rows = viewModel.shares(for: expenseId)
+        splitDraft.rows = rows.map { share in
+            SplitDraftRow(
+                personID: share.personID,
+                name: viewModel.personName(share.personID),
+                included: true,
+                sortIndex: share.sortIndex,
+                inputText: share.inputValue.map { String($0) } ?? "",
+                shares: max(1, Int(share.inputValue ?? 1))
+            )
+        }
+        if !splitDraft.rows.contains(where: { $0.personID == nil }) {
+            splitDraft.rows.insert(SplitDraftRow(personID: nil, name: SplitStrings.you, included: false, sortIndex: 0, inputText: "", shares: 0), at: 0)
+        }
+    }
+
+    private func persistSplit(on expense: Expense) {
+        var saved = expense
+        if isRefund, let original = refundOfExpenseID,
+           viewModel.expenses.first(where: { $0.id == original })?.isSplit == true {
+            viewModel.rederiveLinkedRefunds(of: original)
+            return
+        }
+        if splitDraftActive {
+            _ = viewModel.applySplit(draft: splitDraft, to: &saved)
+        }
+    }
+
+    private func persistSplitAfterEdit() {
+        guard isEditing, let expenseId, var saved = viewModel.expenses.first(where: { $0.id == expenseId }) else { return }
+        if splitDraftActive {
+            _ = viewModel.applySplit(draft: splitDraft, to: &saved)
+        } else if saved.isSplit {
+            viewModel.removeSplit(from: expenseId)
+        } else {
+            _ = viewModel.recomputeSplitAfterAmountChange(saved)
+        }
+    }
+
     private func persistRefundLinkAfterEdit() {
         guard isEditing, let expenseId,
               var saved = viewModel.expenses.first(where: { $0.id == expenseId }) else { return }
@@ -3759,6 +3910,7 @@ struct AddExpenseView: View {
         // timing is unchanged.
         let toastMessage = "Added \(viewModel.formattedAmount(amountValue)) to \(savedCategoryDisplayName)"
         if let saved = viewModel.persistNewExpenseDeferringPublish(newExpense) {
+            persistSplit(on: saved)
             clearDraft()
             pendingSheetPublish = PendingSheetPublish(expense: saved, toastMessage: toastMessage)
             schedulePendingPublishFallback()
