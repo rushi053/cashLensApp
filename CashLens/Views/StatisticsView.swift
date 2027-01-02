@@ -721,25 +721,17 @@ struct StatisticsView: View {
 
     /// Shifts the current range by one unit of the selected time-frame in the given direction.
     /// `direction` of +1 moves forward (later) and -1 moves backward (earlier). Safe for `.all`.
+    /// Preset months and years are rebuilt from the shifted start so a 31st is not clamped away.
     private func shiftPeriod(by direction: Int) {
-        guard selectedTimeFrame != .all else { return }
-        let calendar = Calendar.current
+        guard let next = PeriodRangeShifter.shifted(
+            start: rangeStartDate,
+            end: rangeEndDate,
+            timeFrame: selectedTimeFrame,
+            direction: direction
+        ) else { return }
 
-        let component: Calendar.Component
-        let value: Int
-        switch selectedTimeFrame {
-        case .day:   component = .day;   value = direction
-        case .week:  component = .day;   value = direction * 7
-        case .month: component = .month; value = direction
-        case .year:  component = .year;  value = direction
-        case .all:   return
-        }
-
-        guard let newStart = calendar.date(byAdding: component, value: value, to: rangeStartDate),
-              let newEnd = calendar.date(byAdding: component, value: value, to: rangeEndDate) else { return }
-
-        rangeStartDate = newStart
-        rangeEndDate = newEnd
+        rangeStartDate = next.start
+        rangeEndDate = next.end
     }
 
     /// True when the current date range differs from the preset derived from `selectedTimeFrame`.

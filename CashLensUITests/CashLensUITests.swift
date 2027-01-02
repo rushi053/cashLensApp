@@ -745,6 +745,61 @@ final class CashLensUITests: XCTestCase {
         XCTAssertTrue(label.waitForExistence(timeout: 6), "Custom interval label did not appear")
     }
 
+    /// From January, stepping back to December must still include the
+    /// expense logged at the end of December 31.
+    @MainActor
+    func testInsightsDecemberIncludesTheThirtyFirstAfterStepping() throws {
+        let backup = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cashlens-dec31.cashlens.json")
+        let json = """
+        {
+          "schema": { "version": "2.0", "minimumReaderVersion": "2.0", "exportedAt": "2027-01-02T08:00:00Z", "appVersion": "2.4 (12)", "device": "iPhone" },
+          "data": {
+            "expenses": [
+              { "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "title": "Year end dinner", "amount": 31, "currency": "USD", "date": "2026-12-31T23:59:00Z", "category": "Food", "isFromSubscription": false, "isRefund": false }
+            ],
+            "subscriptions": [],
+            "customCategories": [],
+            "budgets": [],
+            "deletedDefaultCategories": []
+          },
+          "preferences": {}
+        }
+        """
+        try json.write(to: backup, atomically: true, encoding: .utf8)
+
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-hasCompletedOnboarding", "YES",
+            "-hasLaunchedBefore", "YES",
+            "-hasShownCurrencyPicker", "YES",
+            "-hasAutoShownPaywall", "YES",
+            "-CLSeedBackupFile", backup.path
+        ]
+        app.launch()
+
+        let insights = app.tabBars.buttons["Insights"].exists
+            ? app.tabBars.buttons["Insights"]
+            : app.buttons["Insights"].firstMatch
+        XCTAssertTrue(insights.waitForExistence(timeout: 12), "Insights tab missing")
+        insights.tap()
+
+        let previous = app.buttons["Previous period"].firstMatch
+        let next = app.buttons["Next period"].firstMatch
+        XCTAssertTrue(previous.waitForExistence(timeout: 6), "Previous period missing")
+        previous.tap()
+        previous.tap()
+        XCTAssertTrue(next.waitForExistence(timeout: 4), "Next period missing")
+        next.tap()
+
+        let decemberRange = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Dec", "31")
+        ).firstMatch
+        XCTAssertTrue(decemberRange.waitForExistence(timeout: 6), "December range did not include the 31st")
+        let counted = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "$31.00")).firstMatch
+        XCTAssertTrue(counted.waitForExistence(timeout: 6), "December 31 expense was left out of the Insights total")
+    }
+
     @MainActor
     func testLaunchPerformance() throws {
         if #available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 7.0, *) {
