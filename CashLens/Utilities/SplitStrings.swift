@@ -38,9 +38,10 @@ enum SplitStrings {
     static let remindButton = "Remind"
     static let remindTitle = "Reminder"
     static let remindUPIToggle = "Include UPI pay link"
-    static let remindUPINote = "Anyone you send this to can see your UPI ID."
+    static let remindUPINote = "Anyone you send this to can see your UPI ID. CashLens can't see or confirm payments."
     static let remindUPISetup = "Add your UPI ID"
     static let remindShare = "Share"
+    static let remindFooter = "CashLens only prepares the text. You choose where it goes, and nothing is sent by the app."
     static let deleteArchive = "Archive"
     static let deleteSettle = "Settle up first"
     static let deleteAnyway = "Delete anyway"
@@ -97,7 +98,7 @@ enum SplitStrings {
     static let noTripsBody = "Group a trip's expenses and see the fewest payments that settle everyone."
     static let addExpense = "Add expense"
     static let editTrip = "Edit trip"
-    static let simplifyDebts = "Simplify debts"
+    static let simplifyDebts = "Fewest payments"
     static let personPaysPerson = "Record a payment between friends"
     static let deletedPerson = "Deleted person"
     static let splitLikeOriginal = "Split like the original"
@@ -115,7 +116,7 @@ enum SplitStrings {
     static let nobodyIncluded = "Include at least one person."
     static let fixRemainder = "Assign the full amount before saving."
     static let currencyNote = "Amounts use your app currency."
-    static let privacyNote = "Names stay on this phone unless you share a reminder or a backup."
+    static let privacyNote = "Names are saved on this phone and in your iPhone backups. CashLens shares them only in reminders or backups you send."
     static let ofFullBill = "of"
     static let youPaid = "You paid"
     static let friendPaid = "paid"
@@ -127,8 +128,8 @@ enum SplitStrings {
     static let noSuggestions = "Nothing left to pay."
     static let unarchiveTrip = "Restore trip"
     static let billSplitHint = "Each time this bill is logged, it is split the same way."
-    static let reminderTheyOwe = "Hi {name}, a quick reminder: your share for {title} on {date} is {amount}. Total you owe me: {balance}. Thanks!"
-    static let reminderTrip = "Hi {name}, for {trip} your balance is {amount}. Suggested: {payments}."
+    static let reminderTheyOwe = "Hi {name}, just a reminder: your share for {title} on {date} was {amount}, and it's {balance} all together. Thanks!"
+    static let reminderTrip = "Hi {name}, here's where {trip} landed: your balance is {amount}. Easiest way to settle: {payments}. Thanks!"
     static let remindedPrefix = "Reminded"
     static let splitOffA11y = "Split, off"
     static let paymentBetween = "paid"
@@ -148,7 +149,7 @@ enum SplitStrings {
     }
 
     static func duplicate(_ name: String) -> String {
-        "You already have a \(name). Add anyway?"
+        "\(name) is already in your list. Add another \(name)?"
     }
 
     static func leftAmount(_ amount: String) -> String { "\(amount) left to assign" }
@@ -226,11 +227,11 @@ enum SplitStrings {
     }
 
     static func reminderMessage(name: String, title: String, date: String, amount: String, balance: String) -> String {
-        "Hi \(name), a quick reminder: your share for \(title) on \(date) is \(amount). Total you owe me: \(balance). Thanks!"
+        "Hi \(name), just a reminder: your share for \(title) on \(date) was \(amount), and it's \(balance) all together. Thanks!"
     }
 
     static func tripReminder(name: String, trip: String, amount: String, payments: String) -> String {
-        "Hi \(name), for \(trip) your balance is \(amount). Suggested: \(payments)."
+        "Hi \(name), here's where \(trip) landed: your balance is \(amount). Easiest way to settle: \(payments). Thanks!"
     }
 
     /// Flat list for the Legal and Taste review export.
@@ -238,7 +239,7 @@ enum SplitStrings {
         [
             ("split.pill", pill),
             ("split.pill.on.you", "Split with {names} · your share {amount} · {owed} owed to you"),
-            ("split.pill.on.friend", "Paid by {name} · your share {amount} · you owe {amount}"),
+            ("split.pill.on.friend", "Paid by {name} · your share {amount} · you owe {owed}"),
             ("split.title", title),
             ("split.paidBy", paidBy),
             ("split.paidBy.you", paidByYou),
@@ -246,7 +247,7 @@ enum SplitStrings {
             ("split.people", people),
             ("split.addPerson", addPerson),
             ("split.fromContacts", fromContacts),
-            ("split.duplicate", "You already have a {name}. Add anyway?"),
+            ("split.duplicate", "{name} is already in your list. Add another {name}?"),
             ("split.mode.equal", modeEqual),
             ("split.mode.amount", modeAmount),
             ("split.mode.percent", modePercent),
@@ -284,6 +285,7 @@ enum SplitStrings {
             ("remind.upi.note", remindUPINote),
             ("remind.upi.setup", remindUPISetup),
             ("remind.share", remindShare),
+            ("remind.footer", remindFooter),
             ("remind.done", "Reminded {date}"),
             ("person.delete.open", "{name} still owes you {amount}."),
             ("person.delete.archive", deleteArchive),

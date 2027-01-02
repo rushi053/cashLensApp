@@ -62,6 +62,22 @@ enum SplitBalances {
         snapshot.people.contains { balance(for: $0.id, in: snapshot, digits: digits) != 0 }
     }
 
+    /// Amount you still owe `payer` for the friend-paid split pill.
+    /// When this bill is already in the snapshot, settlements are included,
+    /// so the result can be smaller than `yourShareMinor`. A new unsaved
+    /// bill is not in the snapshot yet, so its share is added first.
+    static func remainingOwedToPayer(
+        payerID: UUID,
+        yourShareMinor: Int64,
+        expenseAlreadyCounted: Bool,
+        snapshot: Snapshot,
+        digits: Int
+    ) -> Int64 {
+        let balance = balance(for: payerID, in: snapshot, digits: digits)
+        let projected = expenseAlreadyCounted ? balance : balance - yourShareMinor
+        return max(0, -projected)
+    }
+
     /// Net balance of each trip member. Positive = they are owed money.
     /// You are keyed by nil.
     static func tripNets(group: SplitGroup, snapshot: Snapshot) -> [UUID?: Int64] {

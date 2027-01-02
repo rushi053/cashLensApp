@@ -349,6 +349,48 @@ struct SplitUPITests {
         #expect(link?.contains("cu=INR") == true)
         #expect(link?.contains("Rushi%20Raj") == true || link?.contains("Rushi Raj") == true)
     }
+
+    @Test func approvedReminderDuplicateAndPillCopy() {
+        #expect(SplitStrings.reminderTheyOwe == "Hi {name}, just a reminder: your share for {title} on {date} was {amount}, and it's {balance} all together. Thanks!")
+        #expect(SplitStrings.reminderTrip == "Hi {name}, here's where {trip} landed: your balance is {amount}. Easiest way to settle: {payments}. Thanks!")
+        #expect(SplitStrings.duplicate("Priya") == "Priya is already in your list. Add another Priya?")
+        #expect(SplitStrings.pillOnFriend(name: "Arjun", share: "₹300.00", owe: "₹200.00") == "Paid by Arjun · your share ₹300.00 · you owe ₹200.00")
+        #expect(SplitStrings.simplifyDebts == "Fewest payments")
+        #expect(SplitStrings.remindFooter == "CashLens only prepares the text. You choose where it goes, and nothing is sent by the app.")
+        #expect(SplitStrings.reminderMessage(name: "Priya", title: "Dinner", date: "2 Jan", amount: "₹800.00", balance: "₹1,400.00") == "Hi Priya, just a reminder: your share for Dinner on 2 Jan was ₹800.00, and it's ₹1,400.00 all together. Thanks!")
+        #expect(SplitStrings.tripReminder(name: "Neha", trip: "Goa", amount: "₹600.00", payments: "Neha pays You ₹600.00") == "Hi Neha, here's where Goa landed: your balance is ₹600.00. Easiest way to settle: Neha pays You ₹600.00. Thanks!")
+        let catalog = Dictionary(uniqueKeysWithValues: SplitStrings.reviewCatalog)
+        #expect(catalog["remind.template"] == SplitStrings.reminderTheyOwe)
+        #expect(catalog["remind.tripTemplate"] == SplitStrings.reminderTrip)
+        #expect(catalog["split.duplicate"] == "{name} is already in your list. Add another {name}?")
+        #expect(catalog["split.pill.on.friend"] == "Paid by {name} · your share {amount} · you owe {owed}")
+        #expect(catalog["trip.simplifyDebts"] == "Fewest payments")
+        #expect(catalog["remind.footer"] == SplitStrings.remindFooter)
+    }
+
+    @Test func friendPillOwedAmountDropsAfterAPartialSettlement() {
+        let arjun = Person(name: "Arjun")
+        var cab = Expense(title: "Cab", amount: 900, currency: .inr, date: Date(), category: .transportation)
+        cab.splitMode = .equal
+        cab.splitPayerPersonID = arjun.id
+        cab.splitYourShareMinor = 30000
+        let shares = [
+            SplitShare(expenseID: cab.id, personID: nil, amountMinor: 30000, sortIndex: 0),
+            SplitShare(expenseID: cab.id, personID: arjun.id, amountMinor: 30000, sortIndex: 1),
+            SplitShare(expenseID: cab.id, personID: UUID(), amountMinor: 30000, sortIndex: 2)
+        ]
+        let before = SplitBalances.Snapshot(expenses: [cab], shares: shares, settlements: [], people: [arjun])
+        #expect(SplitBalances.remainingOwedToPayer(payerID: arjun.id, yourShareMinor: 30000, expenseAlreadyCounted: true, snapshot: before, digits: 2) == 30000)
+
+        let partial = Settlement(fromPersonID: nil, toPersonID: arjun.id, amountMinor: 10000)
+        let after = SplitBalances.Snapshot(expenses: [cab], shares: shares, settlements: [partial], people: [arjun])
+        let owed = SplitBalances.remainingOwedToPayer(payerID: arjun.id, yourShareMinor: 30000, expenseAlreadyCounted: true, snapshot: after, digits: 2)
+        #expect(owed == 20000)
+        #expect(owed != cab.splitYourShareMinor)
+        let pill = SplitStrings.pillOnFriend(name: "Arjun", share: "₹300.00", owe: "₹200.00")
+        #expect(pill.contains("your share ₹300.00"))
+        #expect(pill.contains("you owe ₹200.00"))
+    }
 }
 
 struct SplitMigrationTests {

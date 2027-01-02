@@ -103,6 +103,11 @@ struct SplitsHomeView: View {
                 } else {
                     peopleCards
                 }
+                Text(SplitStrings.privacyNote)
+                    .font(Theme.Typography.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, Theme.Spacing.xxl)
             .padding(.top, Theme.Spacing.xl)
@@ -465,11 +470,16 @@ struct PersonDetailView: View {
             let subtitle: String
             if expense.splitPayerPersonID == personID {
                 subtitle = SplitStrings.historyFriendPaid(name: viewModel.personName(personID), share: viewModel.formattedMinor(expense.splitYourShareMinor ?? 0))
-            } else {
+            } else if expense.splitPayerPersonID == nil {
                 subtitle = SplitStrings.historyYouPaid(
                     amount: viewModel.formattedAmount(expense.amount),
                     name: viewModel.personName(personID),
                     share: viewModel.formattedMinor(their)
+                )
+            } else {
+                subtitle = SplitStrings.personPaid(
+                    name: viewModel.personName(expense.splitPayerPersonID),
+                    amount: viewModel.formattedAmount(expense.amount)
                 )
             }
             rows.append(HistoryRow(id: expense.id.uuidString, title: expense.title, subtitle: subtitle, date: expense.date))
@@ -653,6 +663,7 @@ struct ReminderSheet: View {
                         Text(SplitStrings.remindUPINote)
                             .font(Theme.Typography.caption)
                             .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Button(SplitStrings.markReminded) {
@@ -660,6 +671,12 @@ struct ReminderSheet: View {
                     }
                     .font(Theme.Typography.rowTitle)
                     .foregroundColor(.appPrimary)
+
+                    Text(SplitStrings.remindFooter)
+                        .font(Theme.Typography.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(Theme.Spacing.xxl)
             }

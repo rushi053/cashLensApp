@@ -833,22 +833,21 @@ struct AddExpenseView: View {
         .accessibilityLabel("Payment method: \(paymentMethod?.displayName ?? "None"). Tap to change.")
     }
 
-    /// Eyebrow row: centered uppercased label with the refund toggle
-    /// right-aligned. Uses a ZStack so the label stays optically
-    /// centered regardless of how wide the refund pill grows.
+    /// Eyebrow row: the amount label on the leading side, Split and
+    /// Refund on the trailing side. A centered label collided with the
+    /// Split pill on a regular iPhone width.
     private var heroAmountEyebrow: some View {
-        ZStack {
+        HStack(spacing: Theme.Spacing.sm) {
             Text(isRefund ? "REFUND AMOUNT" : "ENTER AMOUNT")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(isRefund ? .green : .secondary)
                 .tracking(1.4)
                 .contentTransition(.opacity)
-
-            HStack {
-                Spacer()
-                splitCornerButton
-                refundCornerToggle
-            }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: Theme.Spacing.sm)
+            splitCornerButton
+            refundCornerToggle
         }
         .padding(.horizontal, Theme.Spacing.xl)
     }
@@ -3816,7 +3815,20 @@ struct AddExpenseView: View {
         let allocations = SplitMath.allocate(mode: splitDraft.mode, totalMinor: minor, participants: participants, digits: viewModel.splitDigits) ?? []
         let your = allocations.first(where: { $0.personID == nil })?.amountMinor ?? 0
         if let payer = splitDraft.payerPersonID {
-            return SplitStrings.pillOnFriend(name: viewModel.personName(payer), share: viewModel.formattedMinor(your), owe: viewModel.formattedMinor(your))
+            let saved = expenseId.flatMap { id in viewModel.expenses.first { $0.id == id } }
+            let alreadyCounted = saved?.splitMode != nil && saved?.splitPayerPersonID == payer
+            let owed = SplitBalances.remainingOwedToPayer(
+                payerID: payer,
+                yourShareMinor: your,
+                expenseAlreadyCounted: alreadyCounted,
+                snapshot: viewModel.splitSnapshot,
+                digits: viewModel.splitDigits
+            )
+            return SplitStrings.pillOnFriend(
+                name: viewModel.personName(payer),
+                share: viewModel.formattedMinor(your),
+                owe: viewModel.formattedMinor(owed)
+            )
         }
         let owed = allocations.filter { $0.personID != nil }.reduce(Int64(0)) { $0 + $1.amountMinor }
         return SplitStrings.pillOnYou(names: names, share: viewModel.formattedMinor(your), owed: viewModel.formattedMinor(owed))
