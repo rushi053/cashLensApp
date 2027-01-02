@@ -409,3 +409,102 @@ struct SplitMigrationTests {
         #expect(v3.entitiesByName["ExpenseEntity"]?.attributesByName["splitMode"]?.isOptional == true)
     }
 }
+
+struct SplitTripAccessTests {
+    @Test func proCanAlwaysUseTripsAndFreeFollowsTheFlag() {
+        #expect(SplitAccess.tripsUnlocked(isPro: true))
+        #expect(SplitAccess.canCreateTrip(isPro: true))
+        #expect(SplitAccess.tripsUnlocked(isPro: false) == SplitAccess.tripsDefaultToFree)
+        #expect(SplitAccess.canCreateTrip(isPro: false) == SplitAccess.tripsDefaultToFree)
+    }
+
+    @Test func lapseKeepsAnExpenseOnItsTripAndBlocksANewAssignment() {
+        let trip = UUID()
+        let other = UUID()
+        #expect(SplitAccess.canAssignExpense(to: trip, existingGroupID: trip, isPro: false))
+        #expect(SplitAccess.canAssignExpense(to: nil, existingGroupID: trip, isPro: false))
+        #expect(SplitAccess.canAssignExpense(to: other, existingGroupID: trip, isPro: true))
+        if SplitAccess.tripsDefaultToFree {
+            #expect(SplitAccess.canAssignExpense(to: trip, existingGroupID: nil, isPro: false))
+        } else {
+            #expect(!SplitAccess.canAssignExpense(to: trip, existingGroupID: nil, isPro: false))
+            #expect(!SplitAccess.canAssignExpense(to: other, existingGroupID: trip, isPro: false))
+        }
+    }
+
+    @Test func existingTripStaysInTheStoreWhenProIsOff() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let group = SplitGroup(name: "Goa weekend", memberIDs: [])
+        let entity = SplitGroupEntity(context: context)
+        entity.apply(group)
+        try context.save()
+
+        let request = NSFetchRequest<SplitGroupEntity>(entityName: "SplitGroupEntity")
+        let stored = try context.fetch(request)
+        #expect(stored.contains { $0.id == group.id && $0.name == "Goa weekend" })
+        #expect(!SplitAccess.canCreateTrip(isPro: false) || SplitAccess.tripsDefaultToFree)
+    }
+
+    @Test func backupRoundTripKeepsTripsWithNoProCheck() throws {
+        let group = SplitGroup(name: "Goa weekend")
+        var expense = Expense(title: "Dinner", amount: 30, currency: .usd, date: Date(timeIntervalSince1970: 100), category: .food)
+        expense.splitMode = .equal
+        expense.splitYourShareMinor = 1000
+        expense.splitGroupID = group.id
+        var payload = BackupBundle.Payload(expenses: [expense], subscriptions: [], customCategories: [], budgets: [], deletedDefaultCategories: [])
+        payload.splitGroups = [group]
+        let bundle = BackupBundle(schema: .current(), data: payload, preferences: .empty)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(bundle)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(BackupBundle.self, from: data)
+        #expect(decoded.data.splitGroups.map(\.name) == ["Goa weekend"])
+        #expect(decoded.data.expenses.first?.splitGroupID == group.id)
+
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let exporter = try String(contentsOf: root.appendingPathComponent("CashLens/Backup/BackupExporter.swift"), encoding: .utf8)
+        let importer = try String(contentsOf: root.appendingPathComponent("CashLens/Backup/BackupImporter.swift"), encoding: .utf8)
+        #expect(!exporter.contains("SplitAccess"))
+        #expect(!exporter.contains("isPro"))
+        #expect(!importer.contains("SplitAccess"))
+        #expect(!importer.contains("isPro"))
+    }
+
+    @Test func noCodePathDeletesOrHidesTripsForFreeLapsedOrTestFlightUsers() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let sources = root.appendingPathComponent("CashLens")
+        let enumerator = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
+        var clearCalls: [String] = []
+        var groupDeletes: [String] = []
+        for case let url as URL in enumerator where url.pathExtension == "swift" {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            if text.contains("clearSplitData()") {
+                clearCalls.append(url.lastPathComponent)
+            }
+            if text.contains("SplitGroupEntity") && (text.contains("context.delete") || text.contains("NSBatchDeleteRequest")) {
+                groupDeletes.append(url.lastPathComponent)
+            }
+            #expect(!text.contains("sandboxReceipt"), "\(url.lastPathComponent) branches on the receipt")
+        }
+        #expect(Set(clearCalls) == Set(["ExpenseViewModel+Splits.swift", "ExpenseViewModel+Maintenance.swift"]))
+        let maintenance = try String(contentsOf: root.appendingPathComponent("CashLens/ViewModels/ExpenseViewModel+Maintenance.swift"), encoding: .utf8)
+        #expect(maintenance.contains("func clearAllData()"))
+        #expect(maintenance.contains("clearSplitData()"))
+        #expect(!maintenance.contains("isPro"))
+        #expect(Set(groupDeletes) == Set(["ExpenseViewModel+Splits.swift", "BackupImporter.swift"]))
+
+        let home = try String(contentsOf: root.appendingPathComponent("CashLens/Views/SplitsHomeView.swift"), encoding: .utf8)
+        #expect(home.contains("TripsSection("))
+        #expect(!home.contains("segment == 1 && SplitAccess.tripsUnlocked"))
+        let splits = try String(contentsOf: root.appendingPathComponent("CashLens/ViewModels/ExpenseViewModel+Splits.swift"), encoding: .utf8)
+        #expect(splits.contains("canCreateTrip"))
+        #expect(splits.contains("canAssignExpense"))
+        #expect(splits.contains("splitGroups = fetchGroups()"))
+        let pro = try String(contentsOf: root.appendingPathComponent("CashLens/Models/ProManager.swift"), encoding: .utf8)
+        #expect(pro.contains("CLForcePro"))
+        #expect(pro.contains("#if DEBUG"))
+    }
+}

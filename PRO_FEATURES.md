@@ -40,6 +40,10 @@ All three are listed on the live App Store page alongside the three tips ($0.99 
 - Siri / Shortcuts intents (`Log Expense`, `Check Spending`)
 - Spending Snapshot widget (Home + Lock Screen) and the Quick Log widget with one template
 - Viewing and removing existing receipts (capture is Pro)
+- Basic split bills: people, balances, settle up, and reminders
+- Existing trips stay viewable, exportable, and shareable if Pro lapses, and settlements can still be recorded
+
+**Pro:** Trips with fewest-payment settle-up. Creating a trip, or adding an expense to a trip, needs Pro.
 
 ---
 

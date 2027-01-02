@@ -2,6 +2,13 @@ import CoreData
 import Foundation
 
 extension ExpenseViewModel {
+    /// Pro checks run on the main actor. Off the main thread this stays
+    /// locked, so a background caller cannot create a trip.
+    private static var proUnlockedForTrips: Bool {
+        guard Thread.isMainThread else { return false }
+        return MainActor.assumeIsolated { ProManager.shared.isPro }
+    }
+
     var splitDigits: Int { selectedCurrency.fractionDigits }
 
     var splitSnapshot: SplitBalances.Snapshot {
@@ -158,7 +165,10 @@ extension ExpenseViewModel {
         expense.splitMode = draft.mode
         expense.splitPayerPersonID = draft.payerPersonID
         expense.splitYourShareMinor = yourShare
-        expense.splitGroupID = draft.groupID
+        let proposedGroup = draft.groupID
+        if SplitAccess.canAssignExpense(to: proposedGroup, existingGroupID: expense.splitGroupID, isPro: Self.proUnlockedForTrips) {
+            expense.splitGroupID = proposedGroup
+        }
         let rows = allocations.map { allocation in
             SplitShare(
                 expenseID: expense.id,
@@ -307,6 +317,10 @@ extension ExpenseViewModel {
     }
 
     func saveGroup(_ group: SplitGroup) {
+        let exists = splitGroups.contains { $0.id == group.id }
+        if !exists && !SplitAccess.canCreateTrip(isPro: Self.proUnlockedForTrips) {
+            return
+        }
         if let index = splitGroups.firstIndex(where: { $0.id == group.id }) {
             splitGroups[index] = group
             updateGroupEntity(group)

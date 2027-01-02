@@ -12,6 +12,7 @@ struct SplitsHomeView: View {
     @State private var showingAddPerson = false
     @State private var showingAddExpense = false
     @State private var showingNewTrip = false
+    @State private var showingTripPaywall = false
     @State private var showArchived = false
 
     var body: some View {
@@ -47,6 +48,9 @@ struct SplitsHomeView: View {
         .sheet(isPresented: $showingNewTrip) {
             TripEditorSheet(existing: nil)
         }
+        .sheet(isPresented: $showingTripPaywall) {
+            PaywallView(context: .trips)
+        }
         .sheet(isPresented: Binding(
             get: { horizontalSizeClass != .regular && selectedPersonID != nil },
             set: { if !$0 { selectedPersonID = nil } }
@@ -66,7 +70,15 @@ struct SplitsHomeView: View {
     private var addButton: some View {
         Button {
             HapticManager.shared.lightTap()
-            if segment == 1 { showingNewTrip = true } else { showingAddPerson = true }
+            if segment == 1 {
+                if SplitAccess.canCreateTrip(isPro: proManager.isPro) {
+                    showingNewTrip = true
+                } else {
+                    showingTripPaywall = true
+                }
+            } else {
+                showingAddPerson = true
+            }
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 15, weight: .bold))
@@ -82,14 +94,18 @@ struct SplitsHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                 summaryCard
-                if SplitAccess.tripsUnlocked(isPro: proManager.isPro) {
-                    HStack(spacing: Theme.Spacing.sm) {
-                        PillChip(title: SplitStrings.peopleSegment, isSelected: segment == 0) { segment = 0 }
-                        PillChip(title: SplitStrings.tripsSegment, isSelected: segment == 1) { segment = 1 }
-                    }
+                HStack(spacing: Theme.Spacing.sm) {
+                    PillChip(title: SplitStrings.peopleSegment, isSelected: segment == 0) { segment = 0 }
+                    PillChip(title: SplitStrings.tripsSegment, isSelected: segment == 1) { segment = 1 }
                 }
-                if segment == 1 && SplitAccess.tripsUnlocked(isPro: proManager.isPro) {
-                    TripsSection(onCreate: { showingNewTrip = true })
+                if segment == 1 {
+                    if !SplitAccess.canCreateTrip(isPro: proManager.isPro) {
+                        tripsLockedRow
+                    }
+                    TripsSection(
+                        canCreate: SplitAccess.canCreateTrip(isPro: proManager.isPro),
+                        onCreate: { showingNewTrip = true }
+                    )
                 } else if viewModel.people.filter({ $0.mergedIntoID == nil }).isEmpty {
                     EmptyStatePanel(
                         icon: "person.2",
@@ -125,6 +141,29 @@ struct SplitsHomeView: View {
                 .foregroundColor(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private var tripsLockedRow: some View {
+        Button {
+            HapticManager.shared.lightTap()
+            showingTripPaywall = true
+        } label: {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text(SplitStrings.tripsLocked)
+                    .font(Theme.Typography.rowTitle)
+                    .foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Upgrade to Pro")
+                    .font(Theme.Typography.caption.weight(.semibold))
+                    .foregroundColor(.appPrimary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Spacing.lg)
+            .cardSurface()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(SplitStrings.tripsLocked)
+        .accessibilityHint("Upgrade to Pro")
     }
 
     private var summaryCard: some View {
@@ -720,6 +759,7 @@ struct ReminderSheet: View {
 
 struct TripsSection: View {
     @EnvironmentObject var viewModel: ExpenseViewModel
+    var canCreate: Bool = true
     var onCreate: () -> Void
     @State private var selected: SplitGroup?
 
@@ -728,8 +768,10 @@ struct TripsSection: View {
         let archived = viewModel.splitGroups.filter(\.isArchived)
         VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
             if active.isEmpty && archived.isEmpty {
-                EmptyStatePanel(icon: "suitcase", title: SplitStrings.noTripsTitle, message: SplitStrings.noTripsBody) {
-                    PrimaryGradientButton(title: SplitStrings.tripNew, icon: "plus.circle.fill", width: .hug, action: onCreate)
+                if canCreate {
+                    EmptyStatePanel(icon: "suitcase", title: SplitStrings.noTripsTitle, message: SplitStrings.noTripsBody) {
+                        PrimaryGradientButton(title: SplitStrings.tripNew, icon: "plus.circle.fill", width: .hug, action: onCreate)
+                    }
                 }
             } else {
                 tripList(active)
@@ -826,6 +868,10 @@ struct TripEditorSheet: View {
     }
 
     private func save() {
+        if existing == nil && !SplitAccess.canCreateTrip(isPro: ProManager.shared.isPro) {
+            dismiss()
+            return
+        }
         var group = existing ?? SplitGroup(name: name)
         group.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         group.emoji = emoji

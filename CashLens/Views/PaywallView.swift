@@ -15,6 +15,7 @@ enum PaywallContext {
     case forecast
     case reports
     case importFormats
+    case trips
 
     /// ID of the feature row that should lead (and be highlighted).
     /// `nil` = keep the default order.
@@ -28,6 +29,7 @@ enum PaywallContext {
         case .insights, .forecast: return "insights"
         case .reports:            return "reports"
         case .importFormats:      return "import"
+        case .trips:              return "trips"
         }
     }
 }
@@ -102,7 +104,8 @@ struct PaywallView: View {
         Feature(id: "receipts", icon: "doc.text.viewfinder", title: "Log receipts without typing", subtitle: "Scan a receipt — amount & merchant fill themselves, all on-device"),
         Feature(id: "tags", icon: "tag.fill", title: "Find any expense in seconds", subtitle: "Tag trips, reimbursements & shared costs, then filter by tag"),
         Feature(id: "reports", icon: "doc.richtext.fill", title: "Share polished reports", subtitle: "Professional PDF spending reports in one tap"),
-        Feature(id: "themes", icon: "paintpalette.fill", title: "Make it feel like yours", subtitle: "Custom accent themes & alternate app icons")
+        Feature(id: "themes", icon: "paintpalette.fill", title: "Make it feel like yours", subtitle: "Custom accent themes & alternate app icons"),
+        Feature(id: "trips", icon: "suitcase.fill", title: "Trips with fewest-payment settle-up", subtitle: "Fewest payments. Nobody's balance changes.")
     ]
 
     /// Only surfaced when the user arrives from the import flow — it
@@ -164,6 +167,13 @@ struct PaywallView: View {
                 icon: "paintpalette.fill",
                 title: "Make it feel like yours",
                 message: "Unlock every accent theme and alternate app icon, and switch whenever the mood strikes.",
+                showsChart: false
+            )
+        case "trips":
+            return Spotlight(
+                icon: "suitcase.fill",
+                title: "Trips with fewest-payment settle-up",
+                message: "Fewest payments. Nobody's balance changes.",
                 showsChart: false
             )
         case "insights":

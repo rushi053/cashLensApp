@@ -121,6 +121,13 @@ class ProManager: ObservableObject {
     /// persisted last-known-Pro state up to date and flags a lapse for
     /// the win-back flow.
     private func recomputeIsPro() {
+        #if DEBUG
+        // UI tests only. `-CLForcePro YES` is compiled out of Release builds.
+        if UserDefaults.standard.bool(forKey: "CLForcePro") {
+            if !isPro { isPro = true }
+            return
+        }
+        #endif
         let newValue = hasStoreEntitlement || donorGrantIsActive
         if isPro != newValue {
             isPro = newValue

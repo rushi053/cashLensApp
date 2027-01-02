@@ -1164,7 +1164,15 @@ struct AddSubscriptionView: View {
         subscription.reminderDaysBefore = reminderDaysBefore
         if splitDraftActive {
             subscription.splitMode = splitDraft.mode
-            subscription.splitGroupID = splitDraft.groupID
+            if SplitAccess.canAssignExpense(
+                to: splitDraft.groupID,
+                existingGroupID: editingSubscription?.splitGroupID,
+                isPro: ProManager.shared.isPro
+            ) {
+                subscription.splitGroupID = splitDraft.groupID
+            } else {
+                subscription.splitGroupID = editingSubscription?.splitGroupID
+            }
             subscription.splitPayerPersonID = splitDraft.payerPersonID
             subscription.splitTemplate = splitDraft.rows.map {
                 SplitTemplateEntry(

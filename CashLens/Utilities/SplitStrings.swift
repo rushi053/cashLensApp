@@ -390,13 +390,27 @@ enum SplitStrings {
     }
 }
 
-/// Trips and groups stay free unless this flag is turned off later.
-/// Nothing that is free today is locked by this check.
+/// Trip access. Basic splitting stays free either way.
+/// Creating a trip, and adding an expense to a trip, follow `tripsUnlocked`.
+/// Existing trips are never deleted or hidden by this check.
 enum SplitAccess {
     /// Default is free. Set to false only when trips move behind Pro.
     static let tripsDefaultToFree = true
 
     static func tripsUnlocked(isPro: Bool) -> Bool {
         tripsDefaultToFree || isPro
+    }
+
+    static func canCreateTrip(isPro: Bool) -> Bool {
+        tripsUnlocked(isPro: isPro)
+    }
+
+    /// Keeping an expense on the trip it already belongs to stays allowed
+    /// after Pro lapses. Moving it onto a trip, or onto a different trip,
+    /// needs Pro.
+    static func canAssignExpense(to groupID: UUID?, existingGroupID: UUID?, isPro: Bool) -> Bool {
+        guard let groupID else { return true }
+        if groupID == existingGroupID { return true }
+        return tripsUnlocked(isPro: isPro)
     }
 }

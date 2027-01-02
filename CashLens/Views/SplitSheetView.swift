@@ -12,6 +12,7 @@ struct SplitSheetView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var proManager: ProManager
     @State private var showingAddPerson = false
+    @State private var showingTripPaywall = false
     @State private var friendPaid = false
 
     private var digits: Int { viewModel.splitDigits }
@@ -43,7 +44,7 @@ struct SplitSheetView: View {
                     participantSection
                     remainderSection
                     previewSection
-                    if allowsTrip && SplitAccess.tripsUnlocked(isPro: proManager.isPro) {
+                    if allowsTrip {
                         tripSection
                     }
                     Button(SplitStrings.remove, role: .destructive) {
@@ -65,6 +66,9 @@ struct SplitSheetView: View {
             AddPersonSheet(viewModel: viewModel) { person in
                 add(person)
             }
+        }
+        .sheet(isPresented: $showingTripPaywall) {
+            PaywallView(context: .trips)
         }
         .onAppear {
             friendPaid = draft.payerPersonID != nil
@@ -291,15 +295,41 @@ struct SplitSheetView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             Text(SplitStrings.addToTrip)
                 .font(Theme.Typography.sectionTitle)
-            ChipWrap {
-                PillChip(title: SplitStrings.noTrip, isSelected: draft.groupID == nil) {
-                    draft.groupID = nil
-                }
-                ForEach(viewModel.splitGroups.filter { !$0.isArchived }) { group in
-                    PillChip(title: "\(group.emoji ?? "") \(group.name)", isSelected: draft.groupID == group.id) {
-                        draft.groupID = group.id
+            if SplitAccess.tripsUnlocked(isPro: proManager.isPro) {
+                ChipWrap {
+                    PillChip(title: SplitStrings.noTrip, isSelected: draft.groupID == nil) {
+                        draft.groupID = nil
+                    }
+                    ForEach(viewModel.splitGroups.filter { !$0.isArchived }) { group in
+                        PillChip(title: "\(group.emoji ?? "") \(group.name)", isSelected: draft.groupID == group.id) {
+                            draft.groupID = group.id
+                        }
                     }
                 }
+            } else {
+                if let groupID = draft.groupID,
+                   let group = viewModel.splitGroups.first(where: { $0.id == groupID }) {
+                    Text("\(group.emoji ?? "") \(group.name)")
+                        .font(Theme.Typography.rowTitle)
+                        .foregroundColor(.primary)
+                }
+                Button {
+                    showingTripPaywall = true
+                } label: {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        Text(SplitStrings.tripsLocked)
+                            .font(Theme.Typography.rowTitle)
+                            .foregroundColor(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Upgrade to Pro")
+                            .font(Theme.Typography.caption.weight(.semibold))
+                            .foregroundColor(.appPrimary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(SplitStrings.tripsLocked)
+                .accessibilityHint("Upgrade to Pro")
             }
         }
     }
