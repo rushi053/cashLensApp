@@ -433,17 +433,21 @@ struct SplitTripAccessTests {
     }
 
     @Test func existingTripStaysInTheStoreWhenProIsOff() throws {
-        let persistence = PersistenceController(inMemory: true)
-        let context = persistence.container.viewContext
+        // Reuse the suite store. A second PersistenceController deadlocks the hosted runner.
+        let context = BiweeklySubscriptionTests.persistence.container.viewContext
         let group = SplitGroup(name: "Goa weekend", memberIDs: [])
         let entity = SplitGroupEntity(context: context)
         entity.apply(group)
         try context.save()
 
         let request = NSFetchRequest<SplitGroupEntity>(entityName: "SplitGroupEntity")
+        request.predicate = NSPredicate(format: "id == %@", group.id as CVarArg)
         let stored = try context.fetch(request)
-        #expect(stored.contains { $0.id == group.id && $0.name == "Goa weekend" })
+        #expect(stored.count == 1)
+        #expect(stored.first?.name == "Goa weekend")
         #expect(!SplitAccess.canCreateTrip(isPro: false) || SplitAccess.tripsDefaultToFree)
+        context.delete(entity)
+        try context.save()
     }
 
     @Test func backupRoundTripKeepsTripsWithNoProCheck() throws {
